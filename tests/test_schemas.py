@@ -70,9 +70,26 @@ def test_position_contributed_above_commitment_is_valid():
     assert p.sold_secondary is True
 
 
-def test_position_negative_nav_raises():
+def test_position_negative_nav_is_valid():
+    # Q2 2026 p.1: "2001 BDCM Opportunity Fund $50.0 $115.2 $167.8 ($3.5) 1.43x 19.8%"
+    p = _position(
+        fund_name="BDCM Opportunity Fund",
+        vintage=2001,
+        commitment_musd=50.0,
+        contributed_musd=115.2,
+        distributed_musd=167.8,
+        nav_musd=-3.5,
+        tvpi_reported=1.43,
+        irr_reported_pct=19.8,
+        sold_secondary=False,
+    )
+    assert p.nav_musd == -3.5
+    assert p.sold_secondary is False
+
+
+def test_position_negative_commitment_raises():
     with pytest.raises(ValidationError):
-        _position(nav_musd=-1.0)
+        _position(commitment_musd=-1.0)
 
 
 def test_position_vintage_after_report_date_raises():
@@ -102,3 +119,9 @@ def test_mandate_unknown_strategy_raises():
 def test_mandate_nav_min_above_zero_max_raises():
     with pytest.raises(ValidationError):
         Mandate(nav_min_musd=5, nav_max_musd=0)
+
+def test_position_vintage_one_year_after_report_is_valid():
+    p = _position(vintage=2027)
+    assert p.vintage == 2027
+
+
