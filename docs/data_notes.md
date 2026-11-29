@@ -16,6 +16,13 @@
   not meaningful.
 - IRRs are calculated by Oregon, not approved by the general partners, and should not be
   used to assess or compare funds. IRR is therefore excluded from the score.
+### Formatting quirks within reports
+- Negative amounts are written in parentheses: "($3.5)" means -3.5 (e.g. BDCM Opportunity Fund NAV, Q2 2026). Negative IRRs use a minus sign: "-24.8%".
+- Some fund names start with a year: "2000 Riverside Capital Appreciation Fund"(vintage 2000) — the year is part of the name.
+- When TVPI is missing, a single "n.m." stands for both TVPI and IRR (e.g. Advent Global Technology III).
+
+### Extraction method
+- pdfplumber keeps each table row on one text line, with asterisks and "n.m." preserved. Page text (not images) is sent to Claude.
 
 ### Normal cases that must not be rejected
 - Contributed > commitment (fees, recycled distributions). Example: Aurora Equity Partners II.
@@ -63,7 +70,6 @@
   (28.4%, 28.4%, 27.9%), then declined to 23.1% in June 2026.
 
 ## Open questions
-- [ ] Does pdfplumber keep table rows intact, or should pages be sent to Claude as images?
 - [ ] How many funds become marked with an asterisk between Q2 2024 and Q2 2026?
       If too few for score validation, extend history to 2021-2023 reports.
 - [ ] Do commitments of EUR-denominated funds (Bridgepoint, Permira, CVC) change across
