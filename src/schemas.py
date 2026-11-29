@@ -1,0 +1,59 @@
+from datetime import date
+from typing import Literal, TypeAlias
+
+from pydantic import BaseModel, Field, model_validator
+
+
+Strategy: TypeAlias = Literal["buyout", "growth", "venture", "credit", "other"]
+Region: TypeAlias = Literal["north_america", "europe", "asia", "global", "other"]
+
+class Position(BaseModel):
+    """Oregon's position in one fund, as of one quarterly report."""
+    
+    fund_name: str = Field(min_length=1,description="Fund name exactly as printed, without the leading asterisk or trailing footnote markers.")
+    vintage: int = Field(ge=1980, description="Vintage year of the fund.")
+    commitment_musd: float = Field(ge=0, description="Oregon's capital commitment to the fund, in millions of USD.")
+    contributed_musd: float = Field(ge=0, description="Total capital contributed by Oregon to date, in millions of USD.")
+    distributed_musd: float = Field(ge=0, description="Total capital distributed to Oregon to date, in millions of USD.")
+    nav_musd: float = Field(ge=0, description="Fair market value of Oregon's remaining interest, in millions of USD.")
+    tvpi_reported: float | None = Field(None, description="Total value multiple as printed (1.78x -> 1.78). Null if NM, n.m. or blank.")
+    irr_reported_pct: float | None = Field(None, description="IRR in percent as printed (29.0% -> 29.0). Can be negative. Null if NM, n.m. or blank." )
+    sold_secondary: bool = Field(False, description="True if the row starts with an asterisk (fund sold in the secondary market).")
+    as_of: date = Field(description="Report date from the 'As of' header.")
+    source_file: str = Field(min_length=1, description="Source PDF file name.")
+    source_page: int = Field(ge=1, description="Page number in the source PDF, starting at 1.")
+
+    @model_validator(mode="after")
+    def vintage_not_after_report(self):
+        if self.vintage > self.as_of.year + 1:
+            raise ValueError(
+                f"vintage {self.vintage} is too far after the report date {self.as_of}"
+            )
+        return self
+
+class Mandate(BaseModel):
+    """A buyer's search criteria, parsed from a natural-language request."""
+
+    vintage_min: int | None = Field(None, description="Earliest vintage year to consider.")
+    vintage_max: int | None = Field(None, description="Latest vintage year to consider.")
+    nav_min_musd: float | None = Field(None, ge=0, description="Minimum NAV of the position, in millions of USD.")
+    nav_max_musd: float | None = Field(None, ge=0, description="Maximum NAV of the position, in millions of USD.")
+    strategies: list[Strategy] = Field(default_factory=list, description="Fund strategies to consider. Empty means no filter.")
+    regions: list[Region] = Field(default_factory=list, description="Fund regions to consider. Empty means no filter.")
+    unsupported_criteria: list[str] = Field(default_factory=list,description="Criteria from the request that cannot be applied with the available data.")
+
+    @model_validator(mode="after")
+    def check_ranges(self):
+        if (
+            self.vintage_min is not None
+            and self.vintage_max is not None
+            and self.vintage_min > self.vintage_max
+        ):
+            raise ValueError("vintage_min is greater than vintage_max")
+        if (
+            self.nav_min_musd is not None
+            and self.nav_max_musd is not None
+            and self.nav_min_musd > self.nav_max_musd
+        ):
+            raise ValueError("nav_min_musd is greater than nav_max_musd")
+        return self
