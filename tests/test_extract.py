@@ -1,0 +1,101 @@
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+from src.extract import MAX_TOKENS, extract_page, extract_page_with_usage
+from src.schemas import ExtractedPage, PositionRow, ReportPage
+
+PROMPT = "Extract fund rows."
+
+ROWS = [
+    PositionRow(
+        fund_name="Advent International GPE X",
+        vintage=2022,
+        commitment_musd=200.0,
+        contributed_musd=139.6,
+        distributed_musd=2.1,
+        nav_musd=246.5,
+        tvpi_reported=1.78,
+        irr_reported_pct=29.0,
+    ),
+    PositionRow(
+        fund_name="BDCM Opportunity Fund",
+        vintage=2001,
+        commitment_musd=50.0,
+        contributed_musd=115.2,
+        distributed_musd=167.8,
+        nav_musd=-3.5,
+        tvpi_reported=1.43,
+        irr_reported_pct=19.8,
+    ),
+]
+
+
+class FakeMessages:
+    """Stands in for client.messages; records calls, returns a fixed page."""
+
+    def __init__(self, result: ExtractedPage):
+        self.result = result
+        self.calls: list[dict] = []
+
+    def parse(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            parsed_output=self.result,
+            stop_reason="end_turn",
+            usage=SimpleNamespace(input_tokens=1200, output_tokens=300),
+        )
+
+
+class FakeClient:
+    def __init__(self, result: ExtractedPage):
+        self.messages = FakeMessages(result)
+
+
+def _page(as_of: date | None = date(2026, 6, 30)) -> ReportPage:
+    return ReportPage(
+        source_file="operf_pe_2026Q2.pdf", page_number=3, as_of=as_of, text="rows..."
+    )
+
+
+def test_extract_page_returns_one_position_per_row():
+    client = FakeClient(ExtractedPage(positions=ROWS))
+    positions = extract_page(_page(), client, PROMPT, model="test-model")
+    assert len(positions) == 2
+    assert [p.fund_name for p in positions] == [r.fund_name for r in ROWS]
+
+
+def test_extract_page_copies_source_fields_from_page():
+    page = _page()
+    positions = extract_page(page, FakeClient(ExtractedPage(positions=ROWS)), PROMPT)
+    for p in positions:
+        assert p.as_of == page.as_of
+        assert p.source_file == page.source_file
+        assert p.source_page == page.page_number
+
+
+def test_extract_page_sends_expected_request():
+    client = FakeClient(ExtractedPage(positions=ROWS))
+    extract_page(_page(), client, PROMPT, model="test-model")
+    (call,) = client.messages.calls
+    assert call["output_format"] is ExtractedPage
+    assert call["system"] == PROMPT
+    assert call["max_tokens"] == MAX_TOKENS
+    assert call["model"] == "test-model"
+    assert call["messages"] == [{"role": "user", "content": "rows..."}]
+
+
+def test_extract_page_without_as_of_raises():
+    client = FakeClient(ExtractedPage(positions=ROWS))
+    with pytest.raises(ValueError):
+        extract_page(_page(as_of=None), client, PROMPT)
+    assert client.messages.calls == []
+
+
+def test_extract_page_with_usage_returns_response_usage():
+    client = FakeClient(ExtractedPage(positions=ROWS))
+    positions, usage = extract_page_with_usage(_page(), client, PROMPT)
+    assert len(positions) == 2
+    assert usage.input_tokens == 1200
+    assert usage.output_tokens == 300

@@ -7,9 +7,7 @@ Strategy: TypeAlias = Literal["buyout", "growth", "venture", "credit", "other"]
 Region: TypeAlias = Literal["north_america", "europe", "asia", "global", "other"]
 
 
-class Position(BaseModel):
-    """Oregon's position in one fund, as of one quarterly report."""
-
+class PositionRow(BaseModel):
     fund_name: str = Field(
         min_length=1,
         description="Fund name exactly as printed, without the leading asterisk or trailing footnote markers.",
@@ -41,11 +39,17 @@ class Position(BaseModel):
         False,
         description="True if the row starts with an asterisk (fund sold in the secondary market).",
     )
+
+class Position(PositionRow):
+    """Oregon's position in one fund, as of one quarterly report."""
+
     as_of: date = Field(description="Report date from the 'As of' header.")
     source_file: str = Field(min_length=1, description="Source PDF file name.")
     source_page: int = Field(
         ge=1, description="Page number in the source PDF, starting at 1."
     )
+
+    
 
     @model_validator(mode="after")
     def vintage_not_after_report(self):
@@ -55,6 +59,12 @@ class Position(BaseModel):
             )
         return self
 
+class ExtractedPage(BaseModel):
+    """All fund rows extracted from one report page."""
+
+    positions: list[PositionRow] = Field(
+        default_factory=list, description="Fund rows in the order they appear on the page."
+    )
 
 class Mandate(BaseModel):
     """A buyer's search criteria, parsed from a natural-language request."""
