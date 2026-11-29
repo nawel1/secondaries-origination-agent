@@ -116,12 +116,12 @@ def test_mandate_unknown_strategy_raises():
     with pytest.raises(ValidationError):
         Mandate(strategies=["real_estate"])
 
+
 def test_mandate_nav_min_above_zero_max_raises():
     with pytest.raises(ValidationError):
         Mandate(nav_min_musd=5, nav_max_musd=0)
 
+
 def test_position_vintage_one_year_after_report_is_valid():
     p = _position(vintage=2027)
     assert p.vintage == 2027
-
-
