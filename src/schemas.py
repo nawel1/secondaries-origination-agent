@@ -15,7 +15,7 @@ class Position(BaseModel):
     commitment_musd: float = Field(ge=0, description="Oregon's capital commitment to the fund, in millions of USD.")
     contributed_musd: float = Field(ge=0, description="Total capital contributed by Oregon to date, in millions of USD.")
     distributed_musd: float = Field(ge=0, description="Total capital distributed to Oregon to date, in millions of USD.")
-    nav_musd: float = Field(ge=0, description="Fair market value of Oregon's remaining interest, in millions of USD.")
+    nav_musd: float = Field(description="Fair market value of Oregon's remaining interest, in millions of USD. Can be negative: amounts in parentheses like ($3.5) mean -3.5.")
     tvpi_reported: float | None = Field(None, description="Total value multiple as printed (1.78x -> 1.78). Null if NM, n.m. or blank.")
     irr_reported_pct: float | None = Field(None, description="IRR in percent as printed (29.0% -> 29.0). Can be negative. Null if NM, n.m. or blank." )
     sold_secondary: bool = Field(False, description="True if the row starts with an asterisk (fund sold in the secondary market).")
