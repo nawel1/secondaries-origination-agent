@@ -95,7 +95,17 @@ def test_extract_page_without_as_of_raises():
 
 def test_extract_page_with_usage_returns_response_usage():
     client = FakeClient(ExtractedPage(positions=ROWS))
-    positions, usage = extract_page_with_usage(_page(), client, PROMPT)
+    positions, _, usage = extract_page_with_usage(_page(), client, PROMPT)
     assert len(positions) == 2
     assert usage.input_tokens == 1200
     assert usage.output_tokens == 300
+
+
+def test_extract_page_with_usage_rejects_invalid_row_keeps_valid():
+    bad_row = ROWS[0].model_copy(update={"fund_name": "Future Fund", "vintage": 2035})
+    client = FakeClient(ExtractedPage(positions=[ROWS[1], bad_row]))
+    positions, rejected, _ = extract_page_with_usage(_page(), client, PROMPT)
+    assert [p.fund_name for p in positions] == ["BDCM Opportunity Fund"]
+    assert len(rejected) == 1
+    assert rejected[0]["row"]["fund_name"] == "Future Fund"
+    assert "vintage" in rejected[0]["error"]

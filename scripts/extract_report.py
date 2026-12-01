@@ -17,11 +17,14 @@ def main() -> None:
     positions, tokens_in, tokens_out = [], 0, 0
 
     for page in read_pages(PDF_PATH):
-        page_positions, usage = extract_page_with_usage(page, client, prompt)
+        page_positions, rejected, usage = extract_page_with_usage(page, client, prompt)
         positions.extend(page_positions)
         tokens_in += usage.input_tokens
         tokens_out += usage.output_tokens
-        print(f"page {page.page_number}: {len(page_positions)} positions")
+        print(
+            f"page {page.page_number}: {len(page_positions)} positions, "
+            f"{len(rejected)} rejected"
+        )
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     data = [p.model_dump(mode="json") for p in positions]
