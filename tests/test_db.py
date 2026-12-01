@@ -1,0 +1,78 @@
+import json
+import sqlite3
+from datetime import date
+
+from src.db import create_schema, insert_position
+from tests.helpers import make_position
+
+
+def _db() -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    create_schema(conn)
+    return conn
+
+
+def test_insert_position_with_flags_and_read_back():
+    conn = _db()
+    position = make_position(
+        fund_name="BDCM Opportunity Fund",
+        vintage=2001,
+        commitment_musd=50.0,
+        contributed_musd=115.2,
+        distributed_musd=167.8,
+        nav_musd=-3.5,
+        tvpi_reported=1.43,
+        irr_reported_pct=19.8,
+        sold_secondary=True,
+    )
+    insert_position(conn, position, ["negative_nav", "contributed_above_commitment"])
+
+    row = conn.execute("SELECT * FROM positions").fetchone()
+    assert row["fund_name"] == "BDCM Opportunity Fund"
+    assert row["nav_musd"] == -3.5
+    assert row["sold_secondary"] == 1
+    assert row["as_of"] == "2026-06-30"
+    assert row["source_file"] == "operf_pe_2026Q2.pdf"
+    assert json.loads(row["flags"]) == ["negative_nav", "contributed_above_commitment"]
+    assert row["check_status"] == "to_review"
+
+
+def test_insert_position_without_flags_is_ok():
+    conn = _db()
+    insert_position(conn, make_position(), [])
+    row = conn.execute("SELECT flags, check_status FROM positions").fetchone()
+    assert json.loads(row["flags"]) == []
+    assert row["check_status"] == "ok"
+
+
+def test_contributed_above_commitment_alone_is_ok():
+    conn = _db()
+    insert_position(conn, make_position(), ["contributed_above_commitment"])
+    row = conn.execute("SELECT flags, check_status FROM positions").fetchone()
+    assert json.loads(row["flags"]) == ["contributed_above_commitment"]
+    assert row["check_status"] == "ok"
+
+
+def test_fund_latest_uses_latest_name_and_first_sale():
+    conn = _db()
+    q1 = date(2026, 3, 31)
+    q2 = date(2026, 6, 30)
+    insert_position(
+        conn, make_position(fund_name="Encap Fund X", vintage=2015, as_of=q1), []
+    )
+    insert_position(
+        conn,
+        make_position(
+            fund_name="EnCap Fund X", vintage=2016, as_of=q2, sold_secondary=True
+        ),
+        [],
+    )
+    insert_position(conn, make_position(fund_name="Other Fund", as_of=q2), [])
+
+    rows = {r["fund_key"]: r for r in conn.execute("SELECT * FROM fund_latest")}
+    assert len(rows) == 2
+    encap = rows["encap fund x"]
+    assert (encap["fund_name"], encap["vintage"]) == ("EnCap Fund X", 2016)
+    assert encap["first_sold_as_of"] == "2026-06-30"
+    assert rows["other fund"]["first_sold_as_of"] is None

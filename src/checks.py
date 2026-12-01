@@ -3,23 +3,29 @@
 import re
 from datetime import date
 from pathlib import Path
-
 from src.schemas import Position, ReportPage
 
-TVPI_TOLERANCE = 0.02
 # A fund row starts with an optional asterisk, then a 4-digit vintage and a space.
 FUND_ROW_RE = re.compile(r"^\*?\s*\d{4}\s", re.MULTILINE)
 QUARTER_END = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
+ROUNDING = 0.05  # amounts are rounded to 0.1
+TVPI_ROUNDING = 0.005  # TVPI is rounded to 0.01
+
+
+def tvpi_range(position: Position) -> tuple[float, float]:
+    """Lowest and highest TVPI compatible with the rounded amounts."""
+    value = position.distributed_musd + position.nav_musd
+    low = (value - 2 * ROUNDING) / (position.contributed_musd + ROUNDING)
+    high = (value + 2 * ROUNDING) / (position.contributed_musd - ROUNDING)
+    return low - TVPI_ROUNDING, high + TVPI_ROUNDING
 
 
 def check_position(position: Position) -> list[str]:
     """Return the flags for one position (empty list if nothing is suspicious)."""
     flags: list[str] = []
-    if position.tvpi_reported is not None and position.contributed_musd != 0:
-        tvpi_calculated = (
-            position.distributed_musd + position.nav_musd
-        ) / position.contributed_musd
-        if abs(position.tvpi_reported - tvpi_calculated) > TVPI_TOLERANCE:
+    if position.tvpi_reported is not None and position.contributed_musd > ROUNDING:
+        low, high = tvpi_range(position)
+        if not low <= position.tvpi_reported <= high:
             flags.append("tvpi_mismatch")
     if position.nav_musd < 0:
         flags.append("negative_nav")

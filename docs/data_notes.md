@@ -69,6 +69,11 @@
 - Private equity was above the 27.5% upper bound in March, June and September 2024
   (28.4%, 28.4%, 27.9%), then declined to 23.1% in June 2026.
 
+### Variations across quarters
+- Oregon restates some vintages between reports: e.g. BDCM Opportunity Fund III is 2011
+  in Q1 2024 and 2009 from later reports (checked in the PDFs). 6 funds are affected.
+  Vintage is therefore not part of the fund key; the latest reported vintage is used for scoring.
+  
 ## Open questions
 - [ ] How many funds become marked with an asterisk between Q2 2024 and Q2 2026?
       If too few for score validation, extend history to 2021-2023 reports.
