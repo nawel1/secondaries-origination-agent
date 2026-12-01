@@ -1,0 +1,53 @@
+from datetime import date
+from pathlib import Path
+
+from src.checks import check_position, count_fund_rows, expected_as_of
+from src.ingest import read_pages
+from tests.helpers import make_position
+
+RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
+
+
+def test_check_position_default_has_no_flags():
+    assert check_position(make_position()) == []
+
+
+def test_check_position_bdcm_negative_nav_and_overcalled():
+    p = make_position(
+        fund_name="BDCM Opportunity Fund",
+        vintage=2001,
+        commitment_musd=50.0,
+        contributed_musd=115.2,
+        distributed_musd=167.8,
+        nav_musd=-3.5,
+        tvpi_reported=1.43,
+        irr_reported_pct=19.8,
+    )
+    assert check_position(p) == ["negative_nav", "contributed_above_commitment"]
+
+
+def test_check_position_tvpi_mismatch():
+    assert check_position(make_position(tvpi_reported=2.50)) == ["tvpi_mismatch"]
+
+
+def test_check_position_unfunded_fund_has_no_flags():
+    p = make_position(
+        fund_name="Advent International GPE XI SCSp",
+        vintage=2025,
+        commitment_musd=250.0,
+        contributed_musd=0.0,
+        distributed_musd=0.0,
+        nav_musd=0.0,
+        tvpi_reported=None,
+        irr_reported_pct=None,
+    )
+    assert check_position(p) == []
+
+
+def test_expected_as_of_from_file_name():
+    assert expected_as_of("operf_pe_2026Q2.pdf") == date(2026, 6, 30)
+
+
+def test_count_fund_rows_page1_of_2026q2():
+    page1 = read_pages(RAW_DIR / "operf_pe_2026Q2.pdf")[0]
+    assert count_fund_rows(page1) == 53

@@ -40,6 +40,7 @@ class PositionRow(BaseModel):
         description="True if the row starts with an asterisk (fund sold in the secondary market).",
     )
 
+
 class Position(PositionRow):
     """Oregon's position in one fund, as of one quarterly report."""
 
@@ -49,8 +50,6 @@ class Position(PositionRow):
         ge=1, description="Page number in the source PDF, starting at 1."
     )
 
-    
-
     @model_validator(mode="after")
     def vintage_not_after_report(self):
         if self.vintage > self.as_of.year + 1:
@@ -59,12 +58,15 @@ class Position(PositionRow):
             )
         return self
 
+
 class ExtractedPage(BaseModel):
     """All fund rows extracted from one report page."""
 
     positions: list[PositionRow] = Field(
-        default_factory=list, description="Fund rows in the order they appear on the page."
+        default_factory=list,
+        description="Fund rows in the order they appear on the page.",
     )
+
 
 class Mandate(BaseModel):
     """A buyer's search criteria, parsed from a natural-language request."""
