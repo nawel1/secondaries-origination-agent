@@ -5,6 +5,7 @@ from pathlib import Path
 from anthropic import Anthropic
 from anthropic.types import Usage
 from dotenv import load_dotenv
+from pydantic import ValidationError
 
 from src.schemas import ExtractedPage, Position, ReportPage
 
@@ -27,14 +28,14 @@ def extract_page(
     page: ReportPage, client: Anthropic, prompt: str, model: str = DEFAULT_MODEL
 ) -> list[Position]:
     """Extract all fund rows from one page and attach the page's source fields."""
-    positions, _ = extract_page_with_usage(page, client, prompt, model)
+    positions, _, _ = extract_page_with_usage(page, client, prompt, model)
     return positions
 
 
 def extract_page_with_usage(
     page: ReportPage, client: Anthropic, prompt: str, model: str = DEFAULT_MODEL
-) -> tuple[list[Position], Usage]:
-    """Same as extract_page, but also return the API token usage."""
+) -> tuple[list[Position], list[dict], Usage]:
+    """Return valid positions, rejected rows ({"row", "error"}) and token usage."""
     if page.as_of is None:
         raise ValueError(f"{page.source_file} page {page.page_number}: no 'As of' date")
 
@@ -52,13 +53,19 @@ def extract_page_with_usage(
             f"(stop_reason={response.stop_reason})"
         )
 
-    positions = [
-        Position(
-            **row.model_dump(),
-            as_of=page.as_of,
-            source_file=page.source_file,
-            source_page=page.page_number,
-        )
-        for row in extracted.positions
-    ]
-    return positions, response.usage
+    positions: list[Position] = []
+    rejected: list[dict] = []
+    for row in extracted.positions:
+        try:
+            positions.append(
+                Position(
+                    **row.model_dump(),
+                    as_of=page.as_of,
+                    source_file=page.source_file,
+                    source_page=page.page_number,
+                )
+            )
+        except ValidationError as e:
+            error = "; ".join(err["msg"] for err in e.errors())
+            rejected.append({"row": row.model_dump(), "error": error})
+    return positions, rejected, response.usage
