@@ -1,0 +1,133 @@
+"""Build data/operf.db from every quarterly report in data/raw/.
+
+Run from the project root: python -m scripts.build_db
+"""
+
+import csv
+import json
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from src.checks import check_position, count_fund_rows, expected_as_of
+from src.db import (
+    create_schema,
+    insert_allocation,
+    insert_extraction_run,
+    insert_position,
+    insert_rejected_row,
+    insert_source_page,
+    needs_review,
+)
+from src.extract import DEFAULT_MODEL, extract_page_with_usage, load_prompt, make_client
+from src.ingest import read_pages
+from src.schemas import Position, ReportPage
+
+RAW_DIR = Path("data/raw")
+INTERIM_DIR = Path("data/interim")
+DB_PATH = Path("data/operf.db")
+PROMPT_PATH = Path("prompts/extract_v1.md")
+ALLOCATION_PATH = Path("config/allocation.csv")
+
+
+def cache_path(pdf_path: Path, prompt_path: Path, model: str) -> Path:
+    return INTERIM_DIR / f"{pdf_path.stem}__{prompt_path.stem}__{model}.json"
+
+
+def extract_report(pages: list[ReportPage], prompt: str, model: str) -> dict:
+    """Call Claude on every page; return the cache content."""
+    client = make_client()
+    cached_pages = []
+    for page in pages:
+        positions, rejected, usage = extract_page_with_usage(page, client, prompt, model)
+        cached_pages.append(
+            {
+                "page_number": page.page_number,
+                "positions": [p.model_dump(mode="json") for p in positions],
+                "rejected": rejected,
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+            }
+        )
+    return {
+        "created_at": datetime.now(UTC).isoformat(),
+        "model": model,
+        "prompt_version": PROMPT_PATH.stem,
+        "pages": cached_pages,
+    }
+
+
+def load_or_extract(pdf_path: Path, pages: list[ReportPage], model: str) -> tuple[dict, bool]:
+    """Return (cache content, was_cached)."""
+    path = cache_path(pdf_path, PROMPT_PATH, model)
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8")), True
+    cache = extract_report(pages, load_prompt(PROMPT_PATH), model)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+    return cache, False
+
+
+def page_flags(page: ReportPage, rows_in_text: int, rows_extracted: int) -> list[str]:
+    """Flags that apply to every position of a page."""
+    flags = []
+    if page.as_of != expected_as_of(page.source_file):
+        flags.append("as_of_mismatch")
+    if rows_in_text != rows_extracted:
+        flags.append("row_count_mismatch")
+    return flags
+
+
+def load_report(conn: sqlite3.Connection, pdf_path: Path, model: str) -> None:
+    pages = read_pages(pdf_path)
+    cache, was_cached = load_or_extract(pdf_path, pages, model)
+    cached_by_page = {c["page_number"]: c for c in cache["pages"]}
+    n_positions = n_rejected = n_review = tokens_in = tokens_out = 0
+
+    for page in pages:
+        cached = cached_by_page[page.page_number]
+        positions = [Position.model_validate(p) for p in cached["positions"]]
+        rows_in_text = count_fund_rows(page)
+        insert_source_page(conn, page, rows_in_text, len(positions))
+        extra_flags = page_flags(page, rows_in_text, len(positions))
+        for position in positions:
+            flags = check_position(position) + extra_flags
+            insert_position(conn, position, flags)
+            n_review += needs_review(flags)
+        for r in cached["rejected"]:
+            insert_rejected_row(conn, page.source_file, page.page_number, r["row"], r["error"])
+        n_positions += len(positions)
+        n_rejected += len(cached["rejected"])
+        tokens_in += cached["input_tokens"]
+        tokens_out += cached["output_tokens"]
+
+    insert_extraction_run(
+        conn, pdf_path.name, cache["model"], cache["prompt_version"],
+        tokens_in, tokens_out, cache["created_at"],
+    )
+    tokens = "cached" if was_cached else f"{tokens_in} in / {tokens_out} out tokens"
+    print(
+        f"{pdf_path.name}: {n_positions} positions, {n_rejected} rejected, "
+        f"{n_review} to_review, {tokens}"
+    )
+
+
+def load_allocation(conn: sqlite3.Connection, csv_path: Path) -> None:
+    with csv_path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            insert_allocation(conn, {k.strip(): v.strip() for k, v in row.items()})
+
+
+def main() -> None:
+    conn = sqlite3.connect(DB_PATH)
+    with conn:
+        create_schema(conn)
+        for pdf_path in sorted(RAW_DIR.glob("*.pdf")):
+            load_report(conn, pdf_path, DEFAULT_MODEL)
+        load_allocation(conn, ALLOCATION_PATH)
+    conn.close()
+    print(f"Database written to {DB_PATH}")
+
+
+if __name__ == "__main__":
+    main()
