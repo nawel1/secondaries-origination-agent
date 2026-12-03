@@ -15,7 +15,7 @@ from src.extract import load_prompt, make_client
 from src.schemas import FundProfile
 
 DB_PATH = Path("data/operf.db")
-PROMPT_PATH = Path("prompts/classify_v1.md")
+PROMPT_PATH = Path("prompts/classify_v2.md")
 MODEL = "claude-sonnet-5-5"
 BATCH_SIZE = 50
 CACHE_PATH = Path(f"data/interim/fund_profiles__{PROMPT_PATH.stem}__{MODEL}.json")

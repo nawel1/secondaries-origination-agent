@@ -19,6 +19,7 @@ PROFILES = [
         strategy="buyout",
         vehicle_type="direct",
         region="global",
+        is_evergreen=False,
         confidence="high",
     ),
     FundProfile(
@@ -28,6 +29,7 @@ PROFILES = [
         strategy="venture",
         vehicle_type="direct",
         region="north_america",
+        is_evergreen=False,
         confidence="high",
     ),
 ]
