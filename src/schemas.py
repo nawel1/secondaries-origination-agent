@@ -168,3 +168,16 @@ class ClassifiedFunds(BaseModel):
     """All funds classified in one batch."""
 
     funds: list[FundProfile] = Field(default_factory=list)
+
+class FundScore(BaseModel):
+    """Rule-based sale score of one fund at one report date."""
+
+    fund_key: str
+    fund_name: str
+    vintage: int
+    nav_musd: float
+    age_signal: float = Field(ge=0, le=1)
+    non_reup_signal: float = Field(ge=0, le=1)
+    allocation_pressure: float = Field(ge=0, le=1)
+    score: float = Field(ge=0, le=1)
+    reasons: list[str] = Field(default_factory=list, description="Built by code, not by the LLM.")

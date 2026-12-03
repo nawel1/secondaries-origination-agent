@@ -2,7 +2,14 @@ import json
 import sqlite3
 from datetime import date
 
-from src.db import create_schema, insert_position
+from src.db import (
+    create_schema,
+    insert_allocation,
+    insert_fund_profile,
+    insert_position,
+    read_scoring_inputs,
+)
+from src.schemas import FundProfile
 from tests.helpers import make_position
 
 
@@ -76,3 +83,44 @@ def test_fund_latest_uses_latest_name_and_first_sale():
     assert (encap["fund_name"], encap["vintage"]) == ("EnCap Fund X", 2016)
     assert encap["first_sold_as_of"] == "2026-06-30"
     assert rows["other fund"]["first_sold_as_of"] is None
+
+
+def test_read_scoring_inputs_returns_only_requested_report():
+    conn = _db()
+    q1, q2 = date(2026, 3, 31), date(2026, 6, 30)
+    insert_position(conn, make_position(as_of=q1, nav_musd=240.0), [])
+    insert_position(conn, make_position(as_of=q2, sold_secondary=True), [])
+    insert_fund_profile(
+        conn,
+        FundProfile(
+            fund_key="advent international gpe x",
+            manager="Advent International",
+            series="Advent International GPE",
+            series_number=10,
+            strategy="buyout",
+            vehicle_type="direct",
+            region="global",
+            is_evergreen=True,
+            confidence="high",
+        ),
+        [],
+    )
+    insert_allocation(
+        conn,
+        {"as_of": "2026-06-30", "actual_pct": 23.1, "target_pct": 20.0,
+         "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"},
+    )
+
+    positions, profiles, allocation = read_scoring_inputs(conn, q2)
+
+    assert positions == [
+        {
+            "fund_key": "advent international gpe x",
+            "fund_name": "Advent International GPE X",
+            "vintage": 2022,
+            "nav_musd": 246.5,
+            "sold_secondary": True,
+        }
+    ]
+    assert profiles["advent international gpe x"].is_evergreen is True
+    assert allocation[0]["as_of"] == q2

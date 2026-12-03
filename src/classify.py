@@ -1,10 +1,15 @@
 """Classify funds from their names with Claude structured outputs."""
 
+from pathlib import Path
+
 from anthropic import Anthropic
 
 from src.schemas import ClassifiedFunds, FundProfile
 
 MAX_TOKENS = 16000
+PROMPT_PATH = Path("prompts/classify_v2.md")
+MODEL = "claude-sonnet-5-5"
+CACHE_PATH = Path(f"data/interim/fund_profiles__{PROMPT_PATH.stem}__{MODEL}.json")
 
 
 def line_key(line: str) -> str:

@@ -10,15 +10,12 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from src.classify import classify_batch
+from src.classify import CACHE_PATH, MODEL, PROMPT_PATH, classify_batch
 from src.extract import load_prompt, make_client
 from src.schemas import FundProfile
 
 DB_PATH = Path("data/operf.db")
-PROMPT_PATH = Path("prompts/classify_v2.md")
-MODEL = "claude-sonnet-5-5"
 BATCH_SIZE = 50
-CACHE_PATH = Path(f"data/interim/fund_profiles__{PROMPT_PATH.stem}__{MODEL}.json")
 REVIEW_PATH = Path("data/eval/fund_profiles_review.csv")
 CONFIDENCE_ORDER = {"low": 0, "medium": 1, "high": 2}
 COUNT_FIELDS = ["strategy", "vehicle_type", "region", "confidence"]
