@@ -38,6 +38,7 @@
   "Encap Energy Capital Fund X" vs "EnCap Energy Capital Fund XI",
   "Harbourvest International PEP III" vs "HarbourVest Partners ...".
   Fund names are stored exactly as printed; grouping is case-insensitive.
+- Some names are not the original fund name. "NOAL" is Novalpina Capital Partners In(vintage 2017), renamed after its LPs replaced the general partner in 2021. Such names cannot be classified from the name alone; see the corrections file.
 
 ### Variations across quarters
 - Fund name changes: "AEP IV OPERS Co-Investments" (2024) vs "AEP IV OPERF Co-Investments" (2025).
@@ -52,6 +53,8 @@
 - File naming: original file names were inconsistent (underscores until Q3 2025,
   hyphens from Q4 2025). All quarterly PE reports were renamed to a single format
   in data/raw/: operf_pe_YYYYQn.pdf.
+- Handled with config/fund_aliases.csv (the only renamed fund over the period: 
+  every other fund appears in the latest report).
 
 ### Funds sold in the secondary market (asterisk)
 - 94 funds are marked with an asterisk in the Q2 2026 report. Sold funds stay in later
@@ -104,6 +107,6 @@
   (28.4%, 28.4%, 27.9%), then declined to 23.1% in June 2026.
 
 ## Open questions
-- [ ] Do commitments of EUR-denominated funds (Bridgepoint, Permira, CVC) change across
-      quarters with the exchange rate?
+- [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
+  No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in all 10 reports. It is converted once and then kept fixed. Contributed, distributed and NAV do move with the exchange rate. A non-round USD commitment is a hint of a non-USD fund.
  
