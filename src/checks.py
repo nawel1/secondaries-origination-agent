@@ -3,6 +3,7 @@
 import re
 from datetime import date
 from pathlib import Path
+
 from src.schemas import Position, ReportPage
 
 # A fund row starts with an optional asterisk, then a 4-digit vintage and a space.
