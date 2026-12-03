@@ -1,6 +1,6 @@
 """Print the top funds by sale score.
 
-Run from the project root: python -m scripts.score [--as-of 2026-06-30]
+Run from the project root: python -m scripts.score [--as-of 2026-06-30] [--top 20]
 """
 
 import argparse
@@ -18,6 +18,7 @@ TOP_N = 20
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--as-of", type=date.fromisoformat, help="Report date (default: latest).")
+    parser.add_argument("--top", type=int, default=TOP_N, help=f"Funds to print (default: {TOP_N}).")
     args = parser.parse_args()
 
     conn = sqlite3.connect(DB_PATH)
@@ -28,8 +29,8 @@ def main() -> None:
         raise SystemExit(f"no report at {as_of}")
 
     scores = score_funds(as_of, positions, profiles, allocation)
-    print(f"as_of {as_of}: {len(scores)} candidates, top {TOP_N}\n")
-    for i, s in enumerate(scores[:TOP_N], 1):
+    print(f"as_of {as_of}: {len(scores)} candidates, top {args.top}\n")
+    for i, s in enumerate(scores[:args.top], 1):
         print(
             f"{i:>2}. {s.score:.2f}  age {s.age_signal:.2f}  non_reup {s.non_reup_signal:.0f}  "
             f"NAV {s.nav_musd:>7.1f}  {s.fund_name} ({s.vintage})"
