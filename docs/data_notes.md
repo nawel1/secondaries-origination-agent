@@ -106,6 +106,31 @@
 - Private equity was above the 27.5% upper bound in March, June and September 2024
   (28.4%, 28.4%, 27.9%), then declined to 23.1% in June 2026.
 
+## Fund classification
+
+- Each fund (fund_key from the `fund_latest` view) is classified once from its name and
+  vintage by Claude (prompt classify_v2, batches of 50). Results are cached in
+  data/interim/fund_profiles__classify_v2__claude-sonnet-5-5.json.
+- 454 funds: 276 high, 161 medium, 17 low confidence. The model flagged no fund as evergreen.
+- Manual review, in data/eval/fund_profiles_corrections.csv (`fund_key,field,value`),
+  applied on top of the model output. The raw output is never edited. Reviewed:
+  - all low-confidence funds;
+  - all non-direct vehicle types;
+  - all funds with region "other".
+  Funds with a NAV below $1M in the latest report were skipped (nothing left to sell),
+  as were the 40 funds of data/eval/classification_eval_funds.csv (kept blind for evaluation).
+- Findings:
+  - In this portfolio, region "other" means Latin America (Advent Latin American, Exxel).
+    The vocabulary has no latin_america value; adding one would need a new prompt version.
+  - A fund program and its co-investment vehicles must be in different series
+    (Pathway Private Equity Fund III-B vs the III-Co tranches), otherwise the co-investments
+    count as successor funds in the re-up signal.
+  - Several tranches of the same program share one series number with different vintages
+    (Pathway III-Co Series A to G).
+  - Public Pension Capital is an evergreen fund (no successor funds): set through the
+    corrections file.
+  - Some names hide the real fund: NOAL is Novalpina Capital Partners I (see above).
+  
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
   No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in all 10 reports. It is converted once and then kept fixed. Contributed, distributed and NAV do move with the exchange rate. A non-round USD commitment is a hint of a non-USD fund.
