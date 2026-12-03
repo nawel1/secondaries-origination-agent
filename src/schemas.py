@@ -4,7 +4,9 @@ from typing import Literal, TypeAlias
 from pydantic import BaseModel, Field, model_validator
 
 Strategy: TypeAlias = Literal["buyout", "growth", "venture", "credit", "other"]
+VehicleType: TypeAlias = Literal["direct", "fund_of_funds", "secondaries", "co_investment"]
 Region: TypeAlias = Literal["north_america", "europe", "asia", "global", "other"]
+Confidence: TypeAlias = Literal["high", "medium", "low"]
 
 
 class PositionRow(BaseModel):
@@ -87,6 +89,9 @@ class Mandate(BaseModel):
         default_factory=list,
         description="Fund strategies to consider. Empty means no filter.",
     )
+    vehicle_types: list[VehicleType] = Field(
+        default_factory=list, description="Fund vehicle types to consider. Empty means no filter."
+    )
     regions: list[Region] = Field(
         default_factory=list,
         description="Fund regions to consider. Empty means no filter.",
@@ -128,3 +133,34 @@ class ReportPage(BaseModel):
     text: str = Field(
         description="Extracted page text. Empty string if the page has no text."
     )
+
+class FundProfile(BaseModel):
+    """Classification of one fund, read from its name by Claude."""
+
+    fund_key: str = Field(min_length=1, description="Normalized fund key, copied from the input.")
+    manager: str = Field(min_length=1, description="Management firm, e.g. 'Advent International'.")
+    series: str = Field(
+        min_length=1,
+        description="Fund family of the same manager, without the fund number or legal suffixes, "
+        "e.g. 'Advent International GPE' for 'Advent International GPE X'.",
+    )
+    series_number: int | None = Field(
+        None,
+        description="Position in the series from a Roman or Arabic numeral (X -> 10). "
+        "Null if the fund is named by a year (e.g. 'USV 2019') or has no number.",
+    )
+    strategy: Strategy = Field(description="What the fund ultimately invests in.")
+    vehicle_type: VehicleType = Field(
+        description="How the fund invests: directly in companies, in other funds, "
+        "in existing fund interests (secondaries), or alongside a main fund (co-investment)."
+    )
+    region: Region = Field(description="Main investment region of the fund.")
+    confidence: Confidence = Field(
+        description="How sure the classification is. Use 'low' when the name gives little information."
+    )
+
+
+class ClassifiedFunds(BaseModel):
+    """All funds classified in one batch."""
+
+    funds: list[FundProfile] = Field(default_factory=list)
