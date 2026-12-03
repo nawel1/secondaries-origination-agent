@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from src.schemas import Mandate
+from src.schemas import Mandate, FundProfile
 from tests.helpers import make_position as _position
 
 
@@ -102,3 +102,29 @@ def test_mandate_nav_min_above_zero_max_raises():
 def test_position_vintage_one_year_after_report_is_valid():
     p = _position(vintage=2027)
     assert p.vintage == 2027
+
+def test_fund_profile_unknown_vehicle_type_raises():
+    with pytest.raises(ValidationError):
+        FundProfile(
+            fund_key="coller international partners vi",
+            manager="Coller Capital",
+            series="Coller International Partners",
+            series_number=6,
+            strategy="buyout",
+            vehicle_type="hedge_fund",
+            region="global",
+            confidence="high",
+        )
+
+
+def test_fund_profile_without_series_number_is_valid():
+    profile = FundProfile(
+        fund_key="usv 2019",
+        manager="Union Square Ventures",
+        series="Union Square Ventures",
+        strategy="venture",
+        vehicle_type="direct",
+        region="north_america",
+        confidence="high",
+    )
+    assert profile.series_number is None

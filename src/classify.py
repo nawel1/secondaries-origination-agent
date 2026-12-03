@@ -1,0 +1,36 @@
+"""Classify funds from their names with Claude structured outputs."""
+
+from anthropic import Anthropic
+
+from src.schemas import ClassifiedFunds, FundProfile
+
+MAX_TOKENS = 16000
+
+
+def line_key(line: str) -> str:
+    """fund_key from a 'fund_key | fund_name | vintage' line."""
+    return line.split("|", 1)[0].strip()
+
+
+def classify_batch(
+    lines: list[str], client: Anthropic, prompt: str, model: str
+) -> list[FundProfile]:
+    """Classify one batch of funds; the returned fund_keys must match the input."""
+    response = client.messages.parse(
+        model=model,
+        max_tokens=MAX_TOKENS,
+        system=prompt,
+        messages=[{"role": "user", "content": "\n".join(lines)}],
+        output_format=ClassifiedFunds,
+    )
+    if response.parsed_output is None:
+        raise ValueError(f"no parsed output (stop_reason={response.stop_reason})")
+    funds = response.parsed_output.funds
+
+    expected = sorted(line_key(line) for line in lines)
+    returned = sorted(f.fund_key for f in funds)
+    if returned != expected:
+        missing = sorted(set(expected) - set(returned))
+        extra = sorted(set(returned) - set(expected))
+        raise ValueError(f"fund_keys do not match input: missing={missing}, extra={extra}")
+    return funds
