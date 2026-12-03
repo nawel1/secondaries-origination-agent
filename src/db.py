@@ -2,9 +2,10 @@
 
 import json
 import sqlite3
+from datetime import date
 
 from src.managers import fund_key
-from src.schemas import Position, ReportPage
+from src.schemas import FundProfile, Position, ReportPage
 
 # Flags kept for information only: they do not send a position to review.
 INFORMATIONAL_FLAGS = {"contributed_above_commitment"}
@@ -16,6 +17,7 @@ DROP TABLE IF EXISTS positions;
 DROP TABLE IF EXISTS rejected_rows;
 DROP TABLE IF EXISTS allocation;
 DROP TABLE IF EXISTS extraction_runs;
+DROP TABLE IF EXISTS fund_profiles;
 
 CREATE TABLE source_pages (
     source_file TEXT NOT NULL,
@@ -69,6 +71,20 @@ CREATE TABLE extraction_runs (
     input_tokens INTEGER NOT NULL,
     output_tokens INTEGER NOT NULL,
     created_at TEXT NOT NULL
+);
+
+-- Classification of each fund (joins positions and fund_latest on fund_key).
+CREATE TABLE fund_profiles (
+    fund_key TEXT PRIMARY KEY,
+    manager TEXT NOT NULL,
+    series TEXT NOT NULL,
+    series_number INTEGER,
+    strategy TEXT NOT NULL,
+    vehicle_type TEXT NOT NULL,
+    region TEXT NOT NULL,
+    is_evergreen INTEGER NOT NULL,
+    confidence TEXT NOT NULL,
+    corrected_fields TEXT NOT NULL
 );
 
 -- One row per fund: name and vintage from the latest report, first quarter sold.
@@ -160,3 +176,45 @@ def insert_extraction_run(
         "INSERT INTO extraction_runs VALUES (?, ?, ?, ?, ?, ?)",
         (source_file, model, prompt_version, input_tokens, output_tokens, created_at),
     )
+
+
+def insert_fund_profile(
+    conn: sqlite3.Connection, profile: FundProfile, corrected_fields: list[str]
+) -> None:
+    """Insert one fund profile; corrected_fields is stored as a JSON list."""
+    row = profile.model_dump()
+    row["is_evergreen"] = int(profile.is_evergreen)
+    row["corrected_fields"] = json.dumps(corrected_fields)
+    columns = ", ".join(row)
+    placeholders = ", ".join(f":{name}" for name in row)
+    conn.execute(f"INSERT INTO fund_profiles ({columns}) VALUES ({placeholders})", row)
+
+
+def latest_report_date(conn: sqlite3.Connection) -> date:
+    return date.fromisoformat(conn.execute("SELECT MAX(as_of) FROM positions").fetchone()[0])
+
+
+def read_scoring_inputs(
+    conn: sqlite3.Connection, as_of: date
+) -> tuple[list[dict], dict[str, FundProfile], list[dict]]:
+    """Positions of the report at as_of, fund profiles by fund_key, allocation rows."""
+    conn.row_factory = sqlite3.Row
+    positions = [
+        {**dict(r), "sold_secondary": bool(r["sold_secondary"])}
+        for r in conn.execute(
+            "SELECT fund_key, fund_name, vintage, nav_musd, sold_secondary "
+            "FROM positions WHERE as_of = ?",
+            (as_of.isoformat(),),
+        )
+    ]
+    profiles = {}
+    for r in conn.execute("SELECT * FROM fund_profiles"):
+        data = {k: r[k] for k in FundProfile.model_fields}
+        profiles[r["fund_key"]] = FundProfile(**{**data, "is_evergreen": bool(r["is_evergreen"])})
+    allocation = [
+        {**dict(r), "as_of": date.fromisoformat(r["as_of"])}
+        for r in conn.execute(
+            "SELECT as_of, actual_pct, target_pct, range_high_pct FROM allocation"
+        )
+    ]
+    return positions, profiles, allocation

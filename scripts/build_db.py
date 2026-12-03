@@ -10,10 +10,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from src.checks import check_position, count_fund_rows, expected_as_of
+from src.classify import CACHE_PATH as PROFILES_CACHE_PATH
 from src.db import (
     create_schema,
     insert_allocation,
     insert_extraction_run,
+    insert_fund_profile,
     insert_position,
     insert_rejected_row,
     insert_source_page,
@@ -21,7 +23,8 @@ from src.db import (
 )
 from src.extract import DEFAULT_MODEL, extract_page_with_usage, load_prompt, make_client
 from src.ingest import read_pages
-from src.schemas import Position, ReportPage
+from src.profiles import apply_corrections, corrected_fields
+from src.schemas import FundProfile, Position, ReportPage
 
 RAW_DIR = Path("data/raw")
 INTERIM_DIR = Path("data/interim")
@@ -29,6 +32,7 @@ DB_PATH = Path("data/operf.db")
 PROMPT_PATH = Path("prompts/extract_v1.md")
 ALLOCATION_PATH = Path("config/allocation.csv")
 ALIASES_PATH = Path("config/fund_aliases.csv")
+CORRECTIONS_PATH = Path("data/eval/fund_profiles_corrections.csv")
 
 
 def cache_path(pdf_path: Path, prompt_path: Path, model: str) -> Path:
@@ -127,6 +131,22 @@ def apply_fund_aliases(conn: sqlite3.Connection, csv_path: Path) -> None:
             conn.execute("UPDATE positions SET fund_key = ? WHERE fund_key = ?", (new, old))
 
 
+def load_fund_profiles(
+    conn: sqlite3.Connection, cache_path: Path, corrections_path: Path
+) -> None:
+    """Insert cached profiles with manual corrections applied."""
+    cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    profiles = [FundProfile.model_validate(p) for p in cache["profiles"]]
+    with corrections_path.open(encoding="utf-8", newline="") as f:
+        corrections = list(csv.DictReader(f))
+    n_corrected = 0
+    for original, profile in zip(profiles, apply_corrections(profiles, corrections), strict=True):
+        fields = corrected_fields(original, profile)
+        insert_fund_profile(conn, profile, fields)
+        n_corrected += bool(fields)
+    print(f"fund_profiles: {len(profiles)} rows, {n_corrected} funds corrected")
+
+
 def main() -> None:
     conn = sqlite3.connect(DB_PATH)
     with conn:
@@ -134,6 +154,7 @@ def main() -> None:
         for pdf_path in sorted(RAW_DIR.glob("*.pdf")):
             load_report(conn, pdf_path, DEFAULT_MODEL)
         apply_fund_aliases(conn, ALIASES_PATH)
+        load_fund_profiles(conn, PROFILES_CACHE_PATH, CORRECTIONS_PATH)
         load_allocation(conn, ALLOCATION_PATH)
     conn.close()
     print(f"Database written to {DB_PATH}")
