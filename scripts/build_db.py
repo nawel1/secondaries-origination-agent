@@ -28,6 +28,7 @@ INTERIM_DIR = Path("data/interim")
 DB_PATH = Path("data/operf.db")
 PROMPT_PATH = Path("prompts/extract_v1.md")
 ALLOCATION_PATH = Path("config/allocation.csv")
+ALIASES_PATH = Path("config/fund_aliases.csv")
 
 
 def cache_path(pdf_path: Path, prompt_path: Path, model: str) -> Path:
@@ -118,12 +119,21 @@ def load_allocation(conn: sqlite3.Connection, csv_path: Path) -> None:
             insert_allocation(conn, {k.strip(): v.strip() for k, v in row.items()})
 
 
+def apply_fund_aliases(conn: sqlite3.Connection, csv_path: Path) -> None:
+    """Replace old fund keys (e.g. after a fund rename) with their alias target."""
+    with csv_path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            old, new = row["old_fund_key"].strip(), row["fund_key"].strip()
+            conn.execute("UPDATE positions SET fund_key = ? WHERE fund_key = ?", (new, old))
+
+
 def main() -> None:
     conn = sqlite3.connect(DB_PATH)
     with conn:
         create_schema(conn)
         for pdf_path in sorted(RAW_DIR.glob("*.pdf")):
             load_report(conn, pdf_path, DEFAULT_MODEL)
+        apply_fund_aliases(conn, ALIASES_PATH)
         load_allocation(conn, ALLOCATION_PATH)
     conn.close()
     print(f"Database written to {DB_PATH}")
