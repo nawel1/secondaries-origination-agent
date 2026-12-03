@@ -1,6 +1,8 @@
 fund_key,field,value
 asia opportunity fund ii,manager,Unitas Capital
 asia opportunity fund ii,strategy,buyout
+asia opportunity fund iii,manager,Unitas Capital
+asia opportunity fund iii,strategy,buyout
 cadence bancorp llc,strategy,buyout
 hamilton lane smid fund,strategy,buyout
 noal,manager,BRG (formerly Novalpina Capital)
@@ -9,4 +11,13 @@ noal,series_number,1
 noal,strategy,buyout
 noal,region,europe
 public pension capital,strategy,buyout
-public pension capital,is_evergreen,true
+public pension capital,is_evergreen,TRUE
+pathway private equity fund iii-co series a,series,Pathway Private Equity Fund Co-Investment
+pathway private equity fund iii-co series b,series,Pathway Private Equity Fund Co-Investment
+pathway private equity fund iii-co series c,series,Pathway Private Equity Fund Co-Investment
+pathway private equity fund iii-co series d,series,Pathway Private Equity Fund Co-Investment
+pathway private equity fund iii-co series e,series,Pathway Private Equity Fund Co-Investment
+pathway private equity fund iii-co series f,series,Pathway Private Equity Fund Co-Investment
+pathway private equity fund iii-co series g,series,Pathway Private Equity Fund Co-Investment
+sherpa healthcare co-investment fund,strategy,venture
+sherpa healthcare co-investment fund,region,asia
