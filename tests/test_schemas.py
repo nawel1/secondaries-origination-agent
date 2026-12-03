@@ -113,6 +113,7 @@ def test_fund_profile_unknown_vehicle_type_raises():
             strategy="buyout",
             vehicle_type="hedge_fund",
             region="global",
+            is_evergreen=False,
             confidence="high",
         )
 
@@ -125,6 +126,7 @@ def test_fund_profile_without_series_number_is_valid():
         strategy="venture",
         vehicle_type="direct",
         region="north_america",
+        is_evergreen=False,
         confidence="high",
     )
     assert profile.series_number is None

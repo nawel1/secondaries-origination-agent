@@ -155,6 +155,10 @@ class FundProfile(BaseModel):
         "in existing fund interests (secondaries), or alongside a main fund (co-investment)."
     )
     region: Region = Field(description="Main investment region of the fund.")
+    is_evergreen: bool = Field(
+        description="True only for open-ended vehicles with no fixed term that raise new capital "
+        "into the same vehicle instead of launching successor funds. Most funds: false."
+    )
     confidence: Confidence = Field(
         description="How sure the classification is. Use 'low' when the name gives little information."
     )
