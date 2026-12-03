@@ -1,9 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from src.schemas import Mandate, FundProfile
+from src.schemas import FundProfile, Mandate
 from tests.helpers import make_position as _position
-
 
 # Position
 
