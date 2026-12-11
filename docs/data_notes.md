@@ -1,21 +1,32 @@
 # Data notes
- 
+
 ## OPERF quarterly private equity reports
 - Source: Oregon Treasury, Performance & Holdings page.
   https://www.oregon.gov/treasury/invested-for-oregon/Pages/Performance-Holdings.aspx
-- Period used: Q1 2024 to Q2 2026 (10 quarters). Ranking uses the latest quarter (Q2 2026).
+  The page lists Q1 2021 to Q2 2026. The OPERF archive page only holds monthly reports,
+  so earlier quarterly PE reports are not used.
+- Period used: Q1 2021 to Q2 2026 (22 quarters). Ranking uses the latest quarter (Q2 2026).
 - Units: millions of USD. The "As of" date appears at the top of every page.
 - Columns: Vintage Year, Partnership, Capital Commitment, Total Capital Contributed,
   Total Capital Distributed, Fair Market Value, Total Value Multiple, IRR.
 - Figures are net of fees.
 
-### Footnotes (checked on the Q1 2024 and Q2 2026 reports)
+### Footnotes (checked on the Q1 2021, Q1 2024 and Q2 2026 reports)
 - Asterisk (*): fund sold in the secondary market. Its reported performance is not
   representative of the performance it would have had if held to natural liquidation.
 - NM / n.m.: investments held less than three years generally have TVPI and IRR that are
   not meaningful.
 - IRRs are calculated by Oregon, not approved by the general partners, and should not be
   used to assess or compare funds. IRR is therefore excluded from the score.
+- Footnote 1 of the 2021 reports: TVPI is calculated net of recallable return of capital
+  (ROC) R: TVPI = (distributed - R + nav) / (contributed - R). The printed TVPI is
+  therefore further from 1 than (distributed + nav) / contributed. The 2024-2026 reports
+  match the plain formula. The printed TVPI is not comparable across reports: use the
+  TVPI recomputed from the amounts for any analysis over time.
+- One row in all 22 reports starts with "#" instead of "*": Union Square Ventures 2021
+  in Q1 2021 (page 8), a new commitment with nothing called yet. The reports give no
+  legend for it. It is accepted by the row-count check and not interpreted: only "*"
+  means sold.
 
 ### Normal cases that must not be rejected
 - Contributed > commitment (fees, recycled distributions). Examples: Aurora Equity Partners II,
@@ -32,29 +43,40 @@
 - When TVPI is missing, a single "n.m." stands for both TVPI and IRR
   (e.g. Advent Global Technology III).
 - Stray footnote marker: "The Baring Asia Private Equity Fund VI, L.P. 1" carries a "1"
-  after its name, referring to footnote 1 (NM rule), which does not apply to this fund.
+  after its name, referring to footnote 1, which does not apply to this fund.
   The marker is not part of the fund name and must be stripped during extraction.
 - Inconsistent capitalization of manager names within the same report:
   "Encap Energy Capital Fund X" vs "EnCap Energy Capital Fund XI",
   "Harbourvest International PEP III" vs "HarbourVest Partners ...".
   Fund names are stored exactly as printed; grouping is case-insensitive.
-- Some names are not the original fund name. "NOAL" is Novalpina Capital Partners In(vintage 2017), renamed after its LPs replaced the general partner in 2021. Such names cannot be classified from the name alone; see the corrections file.
+- Some names are not the original fund name. "NOAL" is Novalpina Capital Partners I
+  (vintage 2017), named "Novalpina Capital Fund I" in 2021 and renamed after its LPs
+  replaced the general partner in 2021. Such names cannot be classified from the name
+  alone; see the corrections file.
 
 ### Variations across quarters
-- Fund name changes: "AEP IV OPERS Co-Investments" (2024) vs "AEP IV OPERF Co-Investments" (2025).
+- Fund renames are mapped in config/fund_aliases.csv (old fund_key -> latest fund_key):
+  - AEP IV OPERS Co-Investments (2024) -> AEP IV OPERF Co-Investments (2025);
+  - Novalpina Capital Fund I (2021) -> NOAL;
+  - 9 funds renamed between the 2021-2023 and 2024-2026 reports, e.g. "VIP IV" ->
+    "Vitruvian Investment Partnership IV", "USV 2014" -> "Union Square Ventures 2014",
+    "KKR North America Fund XIII" -> "KKR Americas Fund XIII".
+- Pathway Private Equity Fund III-Co is a single row until 2023, then split into
+  Series A to G. It cannot be mapped to one tranche and is kept as a separate fund.
 - "NM" in older reports vs "n.m." in recent ones.
-- Older reports (2024) use a Unicode hyphen (‐) in some fund names where recent reports use
-  an ASCII hyphen (-). Funds are grouped across quarters on a normalized fund_key
+- Some reports use a Unicode hyphen (‐) in fund names where others use an ASCII
+  hyphen (-). Funds are grouped across quarters on a normalized fund_key
   (dashes unified, lowercase, spaces collapsed); fund_name is stored exactly as printed.
 - Oregon restates some vintages between reports (checked in the PDFs):
   BDCM Opportunity Fund III is 2011 in Q1 2024 and 2009 later;
-  TCV VII is 2008 in Q1 2024 and 2007 later. 6 funds are affected.
-  Vintage is therefore not part of the fund key; the latest reported vintage is used for scoring.
-- File naming: original file names were inconsistent (underscores until Q3 2025,
-  hyphens from Q4 2025). All quarterly PE reports were renamed to a single format
-  in data/raw/: operf_pe_YYYYQn.pdf.
-- Handled with config/fund_aliases.csv (the only renamed fund over the period: 
-  every other fund appears in the latest report).
+  TCV VII is 2008 in Q1 2024 and 2007 later; Hamilton Lane SMID Fund is 2010 in Q1 2021
+  and 2009 later. Vintage is therefore not part of the fund key; the latest reported
+  vintage is used for scoring.
+- Sold funds are never removed from the reports: the number of positions grows from
+  387 (Q1 2021) to 454 (Q2 2026).
+- File naming: original file names were inconsistent across years (FOIA-..., OPERF-...,
+  1Q23-..., underscores and hyphens). All quarterly PE reports were renamed to a single
+  format in data/raw/: operf_pe_YYYYQn.pdf.
 
 ### Funds sold in the secondary market (asterisk)
 - 94 funds are marked with an asterisk in the Q2 2026 report. Sold funds stay in later
@@ -65,53 +87,81 @@
   Thoma Bravo Fund XIV (2021), sold at 5 years old or less.
 - Several Asia-focused funds were sold: Affinity Asia Pacific Fund III,
   Asia Opportunity Fund III, The Baring Asia Private Equity Fund V and VI.
-- Full hand-made list: data/eval/sold_funds.csv (ground truth for extraction and score evaluation).
+- Full hand-made list: data/eval/sold_funds.csv (ground truth for extraction, built from
+  the Q1 2024 report).
 - First quarter with an asterisk is computed by the fund_latest view (first_sold_as_of).
-  85 funds were already marked in Q1 2024 (sold before the period).
-  9 funds were sold within the period:
-  - first marked 2024-09-30: Apollo Investment Fund IX (2018), Thoma Bravo Fund XIV (2021);
-  - first marked 2025-06-30: Apax IX (2016), EnCap Energy Capital Fund XI (2016),
+  76 funds were already marked in Q1 2021 (sold before the period).
+  18 funds were first marked between Q2 2021 and Q2 2026, in 5 sale decisions:
+  - 2021-06-30: Warburg Pincus Private Equity X (2007);
+  - 2021-12-31: New Mountain Partners III (2007), Tailwind Capital Partners II (2013),
+    Tailwind Capital Partners III (2017), The Baring Asia Private Equity Fund V (2010),
+    The Baring Asia Private Equity Fund VI (2015);
+  - 2022-09-30: Apollo Investment Fund VIII (2013), Nordic Capital VIII (2013),
+    Providence Equity Partners VII (2012);
+  - 2024-09-30: Apollo Investment Fund IX (2018), Thoma Bravo Fund XIV (2021);
+  - 2025-06-30: Apax IX (2016), EnCap Energy Capital Fund XI (2016),
     Encap Energy Capital Fund X (2015), GI Partners Fund IV (2013), GI Partners Fund V (2017),
     Green Equity Investors VI (2011), Green Equity Investors VII (2017).
-- The September 2024 sales happened while private equity was above the 27.5% upper bound (27.9%).
-  The June 2025 sales include pairs of funds from the same managers, which suggests a single
-  multi-fund secondary transaction.
-- 9 dated sales is a small sample for score validation; adding 2021-2023 reports would give more.
+- Sales often include several funds of the same manager (Tailwind II and III, Baring V
+  and VI in Dec 2021; EnCap, GI Partners and Green Equity in Jun 2025), which suggests
+  multi-fund secondary transactions.
+- The 2021 sales happened while private equity was far above its upper bound
+  (24.1% to 26.4% vs 21.5%); the September 2024 sales while it was above 27.5% (27.9%).
+- Sales are decided in batches, so the effective sample for score validation is the number
+  of sale decisions, not the number of funds.
 
 ## Extraction
 - pdfplumber keeps each table row on one text line, with asterisks and "n.m." preserved.
   Page text (not images) is sent to Claude.
 - Prompt extract_v1, model claude-sonnet-5-5.
-- 10 reports, Q1 2024 to Q2 2026: 437 to 454 positions per report (4,462 in total).
-- Tokens per report: ~45,000 input and ~52,000 to 56,000 output (output varies between runs).
-- Estimated cost: ~$0.60 per report, ~$6 for the 10 quarters.
-- Full extraction takes a while (about 90 sequential API calls); results are cached in
-  data/interim/ so the database can be rebuilt without new API calls.
+- 22 reports, Q1 2021 to Q2 2026: 387 to 454 positions per report (9,417 in total).
+- Tokens per report: ~40,000 to 46,000 input and ~44,000 to 56,000 output
+  (output varies between runs).
+- Estimated cost: ~$0.50 to $0.60 per report, ~$13 for the 22 quarters.
+- Full extraction takes a while (about 4 sequential API calls per page); results are cached
+  in data/interim/ so the database can be rebuilt without new API calls.
 
 ## Quality checks (src/checks.py)
-- 0 rejected rows, 0 row count mismatch between page text and extracted rows.
-- 0 TVPI mismatch with a rounding-aware check. A fixed 0.02 tolerance flagged 32 rows, all
-  rounding effects: very small contributed amounts (e.g. GGV Discovery IV Asia, 0.8) or very
-  high TVPIs (e.g. Union Square Ventures 2004, 13.82x, same gap in all 10 reports).
-- contributed_above_commitment is informational (2,199 rows): common and normal in private equity.
-- 51 rows to review, all with a negative NAV.
+- 0 rejected rows in the 22 reports.
+- Row count: rows starting with a vintage (optionally after "*" or "#") in the page text
+  must match the extracted rows.
+- TVPI: rounding-aware check (amounts rounded to 0.1, TVPI to 0.01). If it fails, the row
+  is still accepted when the implied recallable ROC R is between 0 and
+  min(contributed, distributed) (2021 methodology, see Footnotes).
+  - A fixed 0.02 tolerance flagged 32 rows in 2024-2026, all rounding effects: very small
+    contributed amounts (e.g. GGV Discovery IV Asia, 0.8) or very high TVPIs (e.g. Union
+    Square Ventures 2004, 13.82x, same gap in all 10 reports).
+  - Known false positives: 4 rows in Q1 2021 with a TVPI close to 1 (Blackstone Energy
+    Partners II, CVC Capital Partners VII, Roark Capital Partners IV, TPG Partners VIII).
+    Near 1, a 0.005 rounding of TVPI moves the implied R by several millions, so R slightly
+    exceeds distributions. Kept as to_review.
+- Report totals: the sums of the extracted Q1 2021 positions match the printed totals
+  (commitment 53,898.1, contributed 49,779.6 vs 49,779.4, distributed 59,145.9,
+  NAV 23,272.2 vs 23,271.9). The gaps are rounding on 387 rows.
+- contributed_above_commitment is informational: common and normal in private equity.
+- In Q1 2024 to Q2 2026: 51 rows to review, all with a negative NAV.
 
 ## OPERF monthly allocation reports
 - Not stored in the repository. One row per quarter end is copied by hand into
   config/allocation.csv, with the source URL on each row.
 - Units: thousands of USD for market values, percent for weights.
-- Private equity target: 20.0% over the whole period (Q1 2024 to Q2 2026).
-  A new 19% target was adopted in September 2026, after the period.
-- Policy range lower bound: 17.5% until Sept 2025, 15% from Dec 2025. Upper bound: 27.5%.
-- Private equity was above the 27.5% upper bound in March, June and September 2024
-  (28.4%, 28.4%, 27.9%), then declined to 23.1% in June 2026.
+- Private equity policy:
+  - until September 2021: target 17.5%, range 13.5% to 21.5%;
+  - from December 2021: target 20.0%, upper bound 27.5%. The lower bound is 15% in
+    2022 to June 2023, 17.5% from September 2023 to September 2025, 15% from
+    December 2025 (as read in the reports).
+  - A new 19% target was adopted in September 2026, after the period.
+- Private equity was above its upper bound from March to September 2021 (24.1% to 26.4%
+  vs 21.5%), in June 2022 (28.0%) and from June 2023 to September 2024 (27.8% to 28.6%),
+  then declined to 23.1% in June 2026.
 
 ## Fund classification
-
 - Each fund (fund_key from the `fund_latest` view) is classified once from its name and
   vintage by Claude (prompt classify_v2, batches of 50). Results are cached in
-  data/interim/fund_profiles__classify_v2__claude-sonnet-5-5.json.
-- 454 funds: 276 high, 161 medium, 17 low confidence. The model flagged no fund as evergreen.
+  data/interim/fund_profiles__classify_v2__claude-sonnet-5-5.json. The cache is
+  incremental: only new fund_keys are sent to the model.
+- On the 454 funds of 2024-2026: 276 high, 161 medium, 17 low confidence. The model
+  flagged no fund as evergreen.
 - Manual review, in data/eval/fund_profiles_corrections.csv (`fund_key,field,value`),
   applied on top of the model output. The raw output is never edited. Reviewed:
   - all low-confidence funds;
@@ -119,6 +169,7 @@
   - all funds with region "other".
   Funds with a NAV below $1M in the latest report were skipped (nothing left to sell),
   as were the 40 funds of data/eval/classification_eval_funds.csv (kept blind for evaluation).
+  Result: 15 funds corrected.
 - Findings:
   - In this portfolio, region "other" means Latin America (Advent Latin American, Exxel).
     The vocabulary has no latin_america value; adding one would need a new prompt version.
@@ -127,16 +178,16 @@
     count as successor funds in the re-up signal.
   - Several tranches of the same program share one series number with different vintages
     (Pathway III-Co Series A to G).
-  - Public Pension Capital is an evergreen fund (no successor funds): set through the
+  - Evergreen funds have no successor funds: Public Pension Capital and General Atlantic
+    (one of the manager's open-ended accounts, the largest position). Set through the
     corrections file.
   - Some names hide the real fund: NOAL is Novalpina Capital Partners I (see above).
-- Reports before 2024 (at least 2021-2023) compute TVPI net of recallable return of
-  capital R: TVPI = (distributed - R + nav) / (contributed - R). The printed TVPI is
-  therefore further from 1 than (distributed + nav) / contributed. The quality check
-  accepts a row if the implied R is between 0 and min(contributed, distributed).
-  The printed TVPI is not comparable across reports: use the TVPI recomputed from
-  the amounts for any analysis over time.
+
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
-  No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in all 10 reports. It is converted once and then kept fixed. Contributed, distributed and NAV do move with the exchange rate. A non-round USD commitment is a hint of a non-USD fund.
- 
+  No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in
+  Q1 2021 and in all 2024-2026 reports. It is converted once and then kept fixed.
+  Contributed, distributed and NAV do move with the exchange rate. A non-round USD
+  commitment is a hint of a non-USD fund.
+- [ ] Allocation lower bound: confirm the 15% / 17.5% changes in June and September 2023
+  (no effect on the score, which uses only the target and the upper bound).
