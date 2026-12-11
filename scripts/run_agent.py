@@ -1,6 +1,7 @@
 """Run the origination agent on one mandate and log the run.
 
-Run from the project root: python -m scripts.run_agent "mandate text" [--as-of 2026-06-30]
+Run from the project root:
+    python -m scripts.run_agent "mandate text" [--as-of 2026-06-30] [--model MODEL]
 """
 
 import argparse
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from src.agent import run_agent
 from src.db import connect_readonly
-from src.extract import make_client
+from src.extract import DEFAULT_MODEL, make_client
 from src.runs import init_runs_db, save_run
 
 DB_PATH = Path("data/operf.db")
@@ -20,10 +21,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("mandate_text")
     parser.add_argument("--as-of", type=date.fromisoformat, help="Report date (default: latest).")
+    parser.add_argument("--model", default=DEFAULT_MODEL,
+                        help=f"Model for mandate parsing and the loop (default: {DEFAULT_MODEL}).")
     args = parser.parse_args()
 
     conn = connect_readonly(DB_PATH)
-    run = run_agent(args.mandate_text, make_client(), conn, as_of=args.as_of)
+    run = run_agent(args.mandate_text, make_client(), conn, model=args.model, as_of=args.as_of)
     conn.close()
 
     runs_conn = init_runs_db(RUNS_DB_PATH)
@@ -34,7 +37,7 @@ def main() -> None:
     print(f"\n{run.answer}\n")
     cost = "n/a (no price)" if run.cost_usd is None else f"${run.cost_usd:.4f}"
     print(
-        f"run {run.run_id} | as_of {run.as_of} | {run.n_model_calls} model calls, "
+        f"run {run.run_id} | as_of {run.as_of} | {run.model} | {run.n_model_calls} model calls, "
         f"{len(run.steps)} tool calls | {run.input_tokens} in / {run.output_tokens} out tokens "
         f"| cost {cost} | {run.duration_s:.1f}s"
     )
