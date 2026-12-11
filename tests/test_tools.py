@@ -59,7 +59,7 @@ def conn(tmp_path):
             FundProfile(fund_key=key, manager=manager, series=series, strategy=strategy,
                         vehicle_type="direct", region=region, is_evergreen=False,
                         confidence="high"),
-            [],
+            ["series"] if key == "usv 2014" else [],
         )
     insert_source_page(w, ReportPage(source_file=Q2_FILE, page_number=1, as_of=Q2,
                                      text="As of June 30, 2026\n2022 Advent ..."), 6, 6)
@@ -94,6 +94,9 @@ def test_search_positions_latest_report_excludes_sold_and_small(conn):
     assert first["tvpi_computed"] == round((2.1 + 300.0) / 139.6, 2)
     assert (first["source_file"], first["source_page"]) == (Q2_FILE, 1)
     assert "tvpi_reported" not in first
+    corrected = {p["fund_key"]: p["corrected_fields"] for p in result["positions"]}
+    assert corrected["usv 2014"] == ["series"]
+    assert corrected["advent international gpe viii"] == []
 
 
 def test_search_positions_applies_mandate_filters(conn):

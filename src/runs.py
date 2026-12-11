@@ -2,9 +2,12 @@
 
 import json
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
-from src.agent import AgentRun
+from src.agent import AgentRun, AgentStep
+
+DECISIONS = ("shortlist", "reject", "undecided")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -34,6 +37,15 @@ CREATE TABLE IF NOT EXISTS run_steps (
     duration_s REAL NOT NULL,
     PRIMARY KEY (run_id, step_index)
 );
+
+CREATE TABLE IF NOT EXISTS validations (
+    run_id TEXT NOT NULL REFERENCES runs (run_id),
+    fund_key TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('shortlist', 'reject', 'undecided')),
+    note TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, fund_key)
+);
 """
 
 
@@ -44,6 +56,7 @@ def init_runs_db(path: str | Path) -> sqlite3.Connection:
         raise ValueError("runs must not be written to operf.db")
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
 
@@ -65,3 +78,60 @@ def save_run(conn: sqlite3.Connection, run: AgentRun) -> None:
                     step.error, step.duration_s,
                 ),
             )
+
+
+def load_run(conn: sqlite3.Connection, run_id: str) -> AgentRun:
+    """Rebuild a saved run with its steps."""
+    row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise ValueError(f"run not found: {run_id}")
+    data = dict(row)
+    data["mandate"] = json.loads(data["mandate"]) if data["mandate"] is not None else None
+    steps = [
+        AgentStep(
+            name=r["name"],
+            input=json.loads(r["input"]),
+            output=json.loads(r["output"]) if r["output"] is not None else None,
+            error=r["error"],
+            duration_s=r["duration_s"],
+        )
+        for r in conn.execute(
+            "SELECT * FROM run_steps WHERE run_id = ? ORDER BY step_index", (run_id,)
+        )
+    ]
+    return AgentRun(**data, steps=steps)
+
+
+def list_runs(conn: sqlite3.Connection) -> list[dict]:
+    """Saved runs, newest first."""
+    rows = conn.execute(
+        "SELECT run_id, started_at, mandate_text, status, cost_usd FROM runs "
+        "ORDER BY started_at DESC, run_id"
+    )
+    return [dict(r) for r in rows]
+
+
+def save_validation(
+    conn: sqlite3.Connection, run_id: str, fund_key: str, decision: str, note: str = ""
+) -> None:
+    """Insert or replace the analyst's decision on one fund of a run."""
+    if decision not in DECISIONS:
+        raise ValueError(f"decision must be one of {DECISIONS}, got {decision!r}")
+    with conn:
+        conn.execute(
+            "INSERT INTO validations (run_id, fund_key, decision, note, updated_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (run_id, fund_key) DO UPDATE SET "
+            "decision = excluded.decision, note = excluded.note, "
+            "updated_at = excluded.updated_at",
+            (run_id, fund_key, decision, note, datetime.now(UTC).isoformat()),
+        )
+
+
+def get_validations(conn: sqlite3.Connection, run_id: str) -> dict[str, dict]:
+    """{fund_key: {"decision", "note", "updated_at"}} for one run."""
+    rows = conn.execute(
+        "SELECT fund_key, decision, note, updated_at FROM validations WHERE run_id = ?",
+        (run_id,),
+    )
+    return {r["fund_key"]: {k: r[k] for k in ("decision", "note", "updated_at")} for r in rows}

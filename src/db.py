@@ -195,6 +195,12 @@ def latest_report_date(conn: sqlite3.Connection) -> date:
     return date.fromisoformat(conn.execute("SELECT MAX(as_of) FROM positions").fetchone()[0])
 
 
+def report_dates(conn: sqlite3.Connection) -> list[date]:
+    """Distinct report dates, newest first."""
+    rows = conn.execute("SELECT DISTINCT as_of FROM positions ORDER BY as_of DESC")
+    return [date.fromisoformat(r[0]) for r in rows]
+
+
 def read_scoring_inputs(
     conn: sqlite3.Connection, as_of: date
 ) -> tuple[list[dict], dict[str, FundProfile], list[dict]]:

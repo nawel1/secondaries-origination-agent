@@ -8,6 +8,7 @@ from src.db import (
     insert_fund_profile,
     insert_position,
     read_scoring_inputs,
+    report_dates,
 )
 from src.schemas import FundProfile
 from tests.helpers import make_position
@@ -124,3 +125,10 @@ def test_read_scoring_inputs_returns_only_requested_report():
     ]
     assert profiles["advent international gpe x"].is_evergreen is True
     assert allocation[0]["as_of"] == q2
+
+
+def test_report_dates_distinct_newest_first():
+    conn = _db()
+    for as_of in [date(2026, 3, 31), date(2026, 6, 30), date(2026, 3, 31)]:
+        insert_position(conn, make_position(as_of=as_of), [])
+    assert report_dates(conn) == [date(2026, 6, 30), date(2026, 3, 31)]

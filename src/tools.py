@@ -1,5 +1,6 @@
 """Read-only tools for the agent. SQL values always go through "?" placeholders."""
 
+import json
 import sqlite3
 from datetime import date
 
@@ -74,7 +75,7 @@ def search_positions(
 
     rows = conn.execute(
         "SELECT p.fund_key, p.fund_name, fl.vintage, fp.manager, fp.strategy, fp.vehicle_type, "
-        "fp.region, fp.is_evergreen, p.commitment_musd, p.contributed_musd, "
+        "fp.region, fp.is_evergreen, fp.corrected_fields, p.commitment_musd, p.contributed_musd, "
         "p.distributed_musd, p.nav_musd, p.sold_secondary, p.source_file, p.source_page "
         "FROM positions p "
         "JOIN fund_latest fl ON fl.fund_key = p.fund_key "
@@ -90,6 +91,7 @@ def search_positions(
         del position["sold_secondary"]
         if position["is_evergreen"] is not None:
             position["is_evergreen"] = bool(position["is_evergreen"])
+        position["corrected_fields"] = json.loads(position["corrected_fields"] or "[]")
         contributed = position["contributed_musd"]
         position["tvpi_computed"] = (
             round((position["distributed_musd"] + position["nav_musd"]) / contributed, 2)
