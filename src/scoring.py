@@ -14,6 +14,11 @@ def _clip(x: float) -> float:
     return min(max(x, 0.0), 1.0)
 
 
+def is_candidate(position: dict) -> bool:
+    """A position of the report can be offered: NAV >= MIN_NAV_MUSD and not sold."""
+    return position["nav_musd"] >= MIN_NAV_MUSD and not position["sold_secondary"]
+
+
 # Signals
 
 
@@ -75,7 +80,7 @@ def score_funds(
 
     scores = []
     for p in positions:
-        if p["nav_musd"] < MIN_NAV_MUSD or p["sold_secondary"]:
+        if not is_candidate(p):
             continue
         profile = profiles[p["fund_key"]]
         age = as_of.year - p["vintage"]

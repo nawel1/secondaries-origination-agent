@@ -6,6 +6,7 @@ from src.schemas import FundProfile
 from src.scoring import (
     age_signal,
     allocation_pressure,
+    is_candidate,
     latest_allocation,
     non_reup_signal,
     score_funds,
@@ -118,3 +119,9 @@ def test_reasons_present():
         "PE allocation 23.8% vs 20.0% target",
     ]
     assert "evergreen fund" in by_key["ever"]
+
+
+def test_is_candidate():
+    assert is_candidate({"nav_musd": 1.0, "sold_secondary": False})
+    assert not is_candidate({"nav_musd": 0.99, "sold_secondary": False})
+    assert not is_candidate({"nav_musd": 100.0, "sold_secondary": True})

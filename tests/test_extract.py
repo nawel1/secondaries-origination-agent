@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.extract import MAX_TOKENS, extract_page, extract_page_with_usage
+from src.extract import MAX_TOKENS, extract_page, extract_page_with_usage, make_client
 from src.schemas import ExtractedPage, PositionRow, ReportPage
 
 PROMPT = "Extract fund rows."
@@ -109,3 +109,10 @@ def test_extract_page_with_usage_rejects_invalid_row_keeps_valid():
     assert len(rejected) == 1
     assert rejected[0]["row"]["fund_name"] == "Future Fund"
     assert "vintage" in rejected[0]["error"]
+
+
+def test_make_client_sets_retries_and_timeout(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")  # no request is made
+    client = make_client()
+    assert client.max_retries == 3
+    assert client.timeout == 60.0

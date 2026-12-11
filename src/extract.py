@@ -16,7 +16,7 @@ MAX_TOKENS = 16000
 def make_client() -> Anthropic:
     """Load .env into the environment; the SDK reads ANTHROPIC_API_KEY from it."""
     load_dotenv()
-    return Anthropic()
+    return Anthropic(max_retries=3, timeout=60.0)
 
 
 def load_prompt(path: Path) -> str:

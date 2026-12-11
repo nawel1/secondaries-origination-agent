@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 from src.managers import fund_key
 from src.schemas import FundProfile, Position, ReportPage
@@ -218,3 +219,10 @@ def read_scoring_inputs(
         )
     ]
     return positions, profiles, allocation
+
+
+def connect_readonly(path: str | Path) -> sqlite3.Connection:
+    """Open an existing database read-only; rows are sqlite3.Row."""
+    conn = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
