@@ -127,7 +127,7 @@ def test_reasons_present():
     by_key = {s.fund_key: s.reasons for s in scores}
     assert by_key["old"] == [
         "14 years old",
-        "no later fund of the series in the portfolio",
+        "no successor fund of the series in the portfolio",
         "PE allocation 23.8% vs 20.0% target",
     ]
     assert "evergreen fund" in by_key["ever"]

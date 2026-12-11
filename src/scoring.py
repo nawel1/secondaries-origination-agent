@@ -95,7 +95,7 @@ def score_funds(
         if profile.is_evergreen:
             reasons.append("evergreen fund")
         elif signals["non_reup"]:
-            reasons.append("no later fund of the series in the portfolio")
+            reasons.append("no successor fund of the series in the portfolio")
         reasons.append(alloc_reason)
         scores.append(
             FundScore(
