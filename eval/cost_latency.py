@@ -1,0 +1,176 @@
+"""Cost and latency report: agent runs (data/runs.db) and extraction (data/operf.db).
+
+Run from the project root:
+    python -m eval.cost_latency [--since ISO_DATETIME]
+Both databases are opened read-only. No API call.
+"""
+
+import argparse
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from statistics import mean
+
+from eval.mandate_eval import nearest_rank
+from src.agent import PRICES_PER_MTOK, cost_usd
+from src.db import connect_readonly
+
+DB_PATH = Path("data/operf.db")
+RUNS_DB_PATH = Path("data/runs.db")
+OUT_PATH = Path("eval/results/cost_latency.md")
+STATUSES = ("ok", "max_steps", "error")
+# Extraction columns the report would use if they were recorded.
+EXTRACTION_OPTIONAL = ("cost_usd", "duration_s")
+
+
+def parse_since(text: str) -> datetime:
+    """ISO datetime; a value without a timezone is read as UTC."""
+    value = datetime.fromisoformat(text)
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def load_runs(conn: sqlite3.Connection, since: datetime | None = None) -> list[dict]:
+    """Runs with their tool call count, optionally only those started at or after since."""
+    rows = conn.execute(
+        "SELECT r.*, COUNT(s.step_index) AS n_tool_calls FROM runs r "
+        "LEFT JOIN run_steps s ON s.run_id = r.run_id "
+        "GROUP BY r.run_id ORDER BY r.started_at"
+    )
+    runs = [dict(r) for r in rows]
+    if since is not None:
+        runs = [r for r in runs if parse_since(r["started_at"]) >= since]
+    return runs
+
+
+def model_stats(runs: list[dict]) -> dict[str, dict]:
+    """Per-model counts, latency, cost and usage. Cost is None if any run has no price."""
+    stats = {}
+    for model in sorted({r["model"] for r in runs}):
+        group = [r for r in runs if r["model"] == model]
+        durations = [r["duration_s"] for r in group]
+        costs = [r["cost_usd"] for r in group]
+        priced = all(c is not None for c in costs)
+        n_ok = sum(r["status"] == "ok" for r in group)
+        stats[model] = {
+            "n": len(group),
+            "status": {s: sum(r["status"] == s for r in group) for s in STATUSES},
+            "latency_p50": nearest_rank(durations, 0.5),
+            "latency_p95": nearest_rank(durations, 0.95),
+            "cost_mean": mean(costs) if priced else None,
+            "cost_p50": nearest_rank(costs, 0.5) if priced else None,
+            "cost_p95": nearest_rank(costs, 0.95) if priced else None,
+            "cost_per_ok": sum(costs) / n_ok if priced and n_ok else None,
+            "input_tokens_mean": mean(r["input_tokens"] for r in group),
+            "output_tokens_mean": mean(r["output_tokens"] for r in group),
+            "model_calls_mean": mean(r["n_model_calls"] for r in group),
+            "tool_calls_mean": mean(r["n_tool_calls"] for r in group),
+        }
+    return stats
+
+
+def extraction_report(conn: sqlite3.Connection,
+                      prices: dict[str, tuple[float, float]] = PRICES_PER_MTOK) -> dict:
+    """{"rows": [...], "missing": [...]}; cost is recomputed from tokens if not recorded."""
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(extraction_runs)")}
+    if not columns:
+        return {"rows": [], "missing": ["extraction_runs table"]}
+    missing = [c for c in EXTRACTION_OPTIONAL if c not in columns]
+    rows = []
+    for r in conn.execute("SELECT * FROM extraction_runs ORDER BY source_file, created_at"):
+        row = dict(r)
+        if "cost_usd" not in columns:
+            row["cost_usd"] = cost_usd(row["model"], row["input_tokens"],
+                                       row["output_tokens"], prices)
+        row.setdefault("duration_s", None)
+        rows.append(row)
+    return {"rows": rows, "missing": missing}
+
+
+def _usd(value: float | None) -> str:
+    return "n/a" if value is None else f"${value:.4f}"
+
+
+def _secs(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1f} s"
+
+
+def render_markdown(stats: dict[str, dict], extraction: dict,
+                    since: datetime | None = None) -> str:
+    lines = ["# Cost and latency", "",
+             "## Agent runs (data/runs.db)", "",
+             f"Runs started at or after {since.isoformat()}." if since else "All runs.",
+             ("Latency and cost per run are over all runs, failed ones included. "
+             "Cost per successful run = total cost of all runs / number of ok runs. "
+             "n/a: no price for the model."), ""]
+    if not stats:
+        lines.append("No runs.")
+    for model, s in stats.items():
+        status = ", ".join(f"{k} {v}" for k, v in s["status"].items())
+        n = f"(n={s['n']})"
+        lines += [
+            f"### {model}", "",
+            f"- Runs: {s['n']} ({status})",
+            f"- Latency p50 / p95: {_secs(s['latency_p50'])} / {_secs(s['latency_p95'])} {n}",
+            (f"- Cost per run mean / p50 / p95: {_usd(s['cost_mean'])} / "
+            f"{_usd(s['cost_p50'])} / {_usd(s['cost_p95'])} {n}"),
+            (f"- Cost per successful run: {_usd(s['cost_per_ok'])} "
+            f"({s['status']['ok']} ok of {s['n']})"),
+            (f"- Mean tokens: {s['input_tokens_mean']:.0f} in / "
+            f"{s['output_tokens_mean']:.0f} out"),
+            (f"- Mean model calls / tool calls: {s['model_calls_mean']:.1f} / "
+            f"{s['tool_calls_mean']:.1f}"),
+            "",
+        ]
+
+    lines += ["## Extraction (data/operf.db, extraction_runs)", ""]
+    missing = extraction["missing"]
+    if "extraction_runs table" in missing:
+        return "\n".join(lines + ["The extraction_runs table is missing.", ""])
+    if missing:
+        lines.append(f"Columns not recorded: {', '.join(missing)}.")
+    if "cost_usd" in missing:
+        lines.append("Cost is computed from the token counts at the current prices.")
+    lines += ["", "| Report | Model | Prompt | Input tokens | Output tokens | Cost | Duration |",
+              "|---|---|---|---|---|---|---|"]
+    rows = extraction["rows"]
+    for r in rows:
+        lines.append(
+            f"| {r['source_file']} | {r['model']} | {r['prompt_version']} | "
+            f"{r['input_tokens']} | {r['output_tokens']} | {_usd(r['cost_usd'])} | "
+            f"{_secs(r['duration_s'])} |"
+        )
+    costs = [r["cost_usd"] for r in rows]
+    durations = [r["duration_s"] for r in rows]
+    total_cost = sum(costs) if rows and None not in costs else None
+    total_duration = sum(durations) if rows and None not in durations else None
+    lines += [
+        (f"| **Total ({len(rows)} rows)** | | | {sum(r['input_tokens'] for r in rows)} | "
+        f"{sum(r['output_tokens'] for r in rows)} | {_usd(total_cost)} | "
+        f"{_secs(total_duration)} |"),
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--since", type=parse_since,
+                        help="Only runs started at or after this ISO datetime (UTC if no zone).")
+    args = parser.parse_args()
+
+    runs_conn = connect_readonly(RUNS_DB_PATH)
+    conn = connect_readonly(DB_PATH)
+    try:
+        stats = model_stats(load_runs(runs_conn, args.since))
+        extraction = extraction_report(conn)
+    finally:
+        runs_conn.close()
+        conn.close()
+    report = render_markdown(stats, extraction, args.since)
+    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUT_PATH.write_text(report, encoding="utf-8")
+    print(report)
+
+
+if __name__ == "__main__":
+    main()
