@@ -5,7 +5,7 @@ portfolio reports of the Oregon Public Employees Retirement Fund (OPERF).
 The full specification is in docs/; notes on the source data are in docs/data_notes.md.
 
 ## Stack
-Python 3.12, anthropic, pydantic, pdfplumber, SQLite, Streamlit, pytest, ruff.
+Python 3.11, anthropic, pydantic, pdfplumber, SQLite, Streamlit, pytest, ruff.
 
 ## Rules
 - The LLM extracts and explains. Code computes (TVPI, DPI, score). Never let the LLM do arithmetic.
