@@ -119,8 +119,13 @@ def score_positions(
     return [s for s in scores if s.fund_key in wanted]
 
 
-def get_manager_history(conn: sqlite3.Connection, manager: str) -> list[dict]:
-    """All funds of a manager (case-insensitive), oldest vintage first. Unknown -> []."""
+def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
+    """All funds of a manager (case-insensitive), oldest vintage first.
+
+    If none match, similar_managers lists up to 5 managers whose name contains the
+    first word of the requested name.
+    """
+    manager = manager.strip()
     rows = conn.execute(
         "SELECT fl.fund_key, fl.fund_name, fp.series, fp.series_number, fl.vintage, "
         "(SELECT p.nav_musd FROM positions p WHERE p.fund_key = fl.fund_key "
@@ -129,9 +134,22 @@ def get_manager_history(conn: sqlite3.Connection, manager: str) -> list[dict]:
         "FROM fund_profiles fp JOIN fund_latest fl ON fl.fund_key = fp.fund_key "
         "WHERE fp.manager = ? COLLATE NOCASE "
         "ORDER BY fl.vintage, fl.fund_key",
-        (manager.strip(),),
+        (manager,),
     ).fetchall()
-    return [dict(r) for r in rows]
+    similar: list[str] = []
+    if not rows and manager.split():
+        word = manager.split()[0]
+        # Escape LIKE wildcards so "%" or "_" in the name match literally.
+        escaped = word.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        similar = [
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT manager FROM fund_profiles "
+                "WHERE manager LIKE ? ESCAPE '!' ORDER BY manager LIMIT 5",
+                (f"%{escaped}%",),
+            )
+        ]
+    return {"manager": manager, "funds": [dict(r) for r in rows], "similar_managers": similar}
 
 
 def get_source_page(conn: sqlite3.Connection, source_file: str, page_number: int) -> dict:
@@ -166,7 +184,8 @@ _TOOLS = {
         ManagerHistoryInput,
         get_manager_history,
         ("All funds of one manager in the OPERF portfolio, by vintage, with latest NAV and "
-        "the first quarter a fund was reported sold. Empty list if the manager is unknown."),
+        "the first quarter a fund was reported sold. If no fund matches, funds is empty and "
+        "similar_managers suggests close manager names."),
     ),
     "get_source_page": (
         SourcePageInput,

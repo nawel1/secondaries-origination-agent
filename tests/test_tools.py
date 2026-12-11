@@ -38,6 +38,8 @@ FUNDS = [
     ("O'Brien Fund I", 2015, 10.0, False, "O'Brien Capital", "O'Brien Fund", "credit", "europe"),
     ("Sold Fund", 2010, 20.0, True, "Sold Manager", "Sold Fund", "buyout", "global"),
     ("Tiny Fund", 2012, 0.5, False, "Tiny Manager", "Tiny Fund", "buyout", "global"),
+    ("Orchid Asia VI", 2015, 30.0, True, "Orchid Asia Group Management", "Orchid Asia",
+     "buyout", "asia"),
 ]
 
 
@@ -127,7 +129,9 @@ def test_score_positions_non_candidate_raises(conn):
 
 
 def test_get_manager_history_case_insensitive(conn):
-    history = get_manager_history(conn, "advent INTERNATIONAL")
+    result = get_manager_history(conn, "advent INTERNATIONAL")
+    assert result["similar_managers"] == []
+    history = result["funds"]
     assert [h["fund_key"] for h in history] == [
         "advent international gpe viii", "advent international gpe x"
     ]
@@ -137,7 +141,20 @@ def test_get_manager_history_case_insensitive(conn):
 
 
 def test_get_manager_history_unknown_manager_returns_empty(conn):
-    assert get_manager_history(conn, "Nobody Capital") == []
+    assert get_manager_history(conn, "Nobody Capital") == {
+        "manager": "Nobody Capital", "funds": [], "similar_managers": []
+    }
+
+
+def test_get_manager_history_suggests_similar_managers(conn):
+    result = get_manager_history(conn, "Orchid Asia")
+    assert result["funds"] == []
+    assert result["similar_managers"] == ["Orchid Asia Group Management"]
+
+
+def test_get_manager_history_like_wildcards_match_literally(conn):
+    # "%" would match every manager if it were not escaped
+    assert get_manager_history(conn, "% Capital")["similar_managers"] == []
 
 
 def test_get_source_page(conn):
@@ -151,10 +168,11 @@ def test_get_source_page_unknown_raises(conn):
 
 
 def test_quotes_in_values_do_not_break_queries(conn):
-    assert [h["fund_key"] for h in get_manager_history(conn, "o'brien capital")] == [
+    assert [h["fund_key"] for h in get_manager_history(conn, "o'brien capital")["funds"]] == [
         "o'brien fund i"
     ]
-    assert get_manager_history(conn, "x' OR '1'='1") == []
+    assert get_manager_history(conn, "x' OR '1'='1")["funds"] == []
+    assert get_manager_history(conn, "o'brien partners")["similar_managers"] == ["O'Brien Capital"]
     assert [s.fund_key for s in score_positions(conn, ["o'brien fund i"])] == ["o'brien fund i"]
     with pytest.raises(ValueError, match="not candidates"):
         score_positions(conn, ["o'brien' OR 1=1 --"])
