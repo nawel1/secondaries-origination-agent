@@ -182,6 +182,11 @@
     (one of the manager's open-ended accounts, the largest position). Set through the
     corrections file.
   - Some names hide the real fund: NOAL is Novalpina Capital Partners I (see above).
+  - Classification evaluation (40 blind-labelled funds): the corrections for KKR North
+    America XI and KKR Millennium change only the series (not evaluated). The corrections
+    for Sherpa Healthcare Fund I and TPG Healthcare Partners I and II were made after
+    labelling, from the evaluation's own findings. Accuracy is computed on the raw model
+    output, so it is unaffected.
 
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
