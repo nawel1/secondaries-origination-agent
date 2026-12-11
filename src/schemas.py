@@ -79,6 +79,12 @@ class Mandate(BaseModel):
     vintage_max: int | None = Field(
         None, description="Latest vintage year to consider."
     )
+    age_min_years: int | None = Field(
+        None, ge=0, description="Minimum fund age in years (report year minus vintage)."
+    )
+    age_max_years: int | None = Field(
+        None, ge=0, description="Maximum fund age in years (report year minus vintage)."
+    )
     nav_min_musd: float | None = Field(
         None, ge=0, description="Minimum NAV of the position, in millions of USD."
     )
@@ -109,6 +115,12 @@ class Mandate(BaseModel):
             and self.vintage_min > self.vintage_max
         ):
             raise ValueError("vintage_min is greater than vintage_max")
+        if (
+            self.age_min_years is not None
+            and self.age_max_years is not None
+            and self.age_min_years > self.age_max_years
+        ):
+            raise ValueError("age_min_years is greater than age_max_years")
         if (
             self.nav_min_musd is not None
             and self.nav_max_musd is not None

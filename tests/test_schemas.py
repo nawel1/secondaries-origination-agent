@@ -129,3 +129,13 @@ def test_fund_profile_without_series_number_is_valid():
         confidence="high",
     )
     assert profile.series_number is None
+
+
+def test_mandate_age_min_above_max_raises():
+    with pytest.raises(ValidationError):
+        Mandate(age_min_years=10, age_max_years=5)
+
+
+def test_mandate_negative_age_raises():
+    with pytest.raises(ValidationError):
+        Mandate(age_min_years=-1)

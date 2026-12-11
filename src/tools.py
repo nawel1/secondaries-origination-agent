@@ -50,9 +50,13 @@ def search_positions(
     as_of = as_of or latest_report_date(conn)
     where = ["p.as_of = ?"]
     params: list = [as_of.isoformat()]
+    # Age as in the score: as_of.year - vintage.
+    age_min, age_max = mandate.age_min_years, mandate.age_max_years
     for condition, value in [
         ("fl.vintage >= ?", mandate.vintage_min),
         ("fl.vintage <= ?", mandate.vintage_max),
+        ("fl.vintage <= ?", None if age_min is None else as_of.year - age_min),
+        ("fl.vintage >= ?", None if age_max is None else as_of.year - age_max),
         ("p.nav_musd >= ?", mandate.nav_min_musd),
         ("p.nav_musd <= ?", mandate.nav_max_musd),
     ]:

@@ -208,3 +208,45 @@ def test_search_positions_limit_counts_candidates_only(tmp_path):
         result = search_positions(ro, Mandate(), limit=2)
     assert [p["nav_musd"] for p in result["positions"]] == [30.0, 20.0]
     assert (result["total"], result["truncated"]) == (3, True)
+
+
+# Ages at 2026-06-30: GPE VIII 10, GPE X 4, USV 2014 12, O'Brien 11.
+
+
+def test_search_positions_age_min_only(conn):
+    result = search_positions(conn, Mandate(age_min_years=11))
+    assert _keys(result) == ["usv 2014", "o'brien fund i"]
+
+
+def test_search_positions_age_max_only(conn):
+    result = search_positions(conn, Mandate(age_max_years=10))
+    assert _keys(result) == ["advent international gpe viii", "advent international gpe x"]
+
+
+def test_search_positions_age_min_and_max(conn):
+    result = search_positions(conn, Mandate(age_min_years=5, age_max_years=11))
+    assert _keys(result) == ["advent international gpe viii", "o'brien fund i"]
+
+
+def test_search_positions_age_combined_with_vintage_range(conn):
+    # age <= 11 -> vintage >= 2015; vintage_max 2015 -> only the 2015 fund
+    result = search_positions(conn, Mandate(age_max_years=11, vintage_max=2015))
+    assert _keys(result) == ["o'brien fund i"]
+
+
+def test_search_positions_age_depends_on_report_date(tmp_path):
+    path = tmp_path / "two_years.db"
+    w = sqlite3.connect(path)
+    create_schema(w)
+    for as_of in [date(2025, 6, 30), date(2026, 6, 30)]:
+        for name, vintage in [("Fund 2015", 2015), ("Fund 2016", 2016)]:
+            insert_position(w, make_position(fund_name=name, vintage=vintage, as_of=as_of), [])
+    w.commit()
+    w.close()
+
+    mandate = Mandate(age_min_years=10)
+    with connect_readonly(path) as ro:
+        in_2025 = search_positions(ro, mandate, as_of=date(2025, 6, 30))
+        in_2026 = search_positions(ro, mandate, as_of=date(2026, 6, 30))
+    assert _keys(in_2025) == ["fund 2015"]
+    assert sorted(_keys(in_2026)) == ["fund 2015", "fund 2016"]
