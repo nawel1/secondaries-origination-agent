@@ -6,8 +6,8 @@ from pathlib import Path
 
 from src.schemas import Position, ReportPage
 
-# A fund row starts with an optional asterisk, then a 4-digit vintage and a space.
-FUND_ROW_RE = re.compile(r"^\*?\s*\d{4}\s", re.MULTILINE)
+# A fund row starts with an optional "*" (sold) or "#" marker, then a 4-digit vintage and a space.
+FUND_ROW_RE = re.compile(r"^[*#]?\s*\d{4}\s", re.MULTILINE)
 QUARTER_END = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
 ROUNDING = 0.05  # amounts are rounded to 0.1
 TVPI_ROUNDING = 0.005  # TVPI is rounded to 0.01

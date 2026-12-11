@@ -5,6 +5,7 @@ import pytest
 
 from src.checks import check_position, count_fund_rows, expected_as_of, implied_roc
 from src.ingest import read_pages
+from src.schemas import ReportPage
 from tests.helpers import make_position
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
@@ -79,3 +80,15 @@ def test_expected_as_of_from_file_name():
 def test_count_fund_rows_page1_of_2026q2():
     page1 = read_pages(RAW_DIR / "operf_pe_2026Q2.pdf")[0]
     assert count_fund_rows(page1) == 53
+
+
+def test_count_fund_rows_accepts_star_and_hash_markers():
+    text = (
+        "Vintage Fund Commitment\n"
+        "2015 Plain Fund $10.0 $9.0\n"
+        "*2012 Sold Fund $20.0 $18.0\n"
+        "# 2008 Old Report Fund $30.0 $29.0\n"
+        "Total $60.0\n"
+    )
+    page = ReportPage(source_file="operf_pe_2021Q1.pdf", page_number=1, text=text)
+    assert count_fund_rows(page) == 3
