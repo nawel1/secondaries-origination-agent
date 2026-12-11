@@ -1,7 +1,9 @@
 from datetime import date
 from pathlib import Path
 
-from src.checks import check_position, count_fund_rows, expected_as_of
+import pytest
+
+from src.checks import check_position, count_fund_rows, expected_as_of, implied_roc
 from src.ingest import read_pages
 from tests.helpers import make_position
 
@@ -28,6 +30,32 @@ def test_check_position_bdcm_negative_nav_and_overcalled():
 
 def test_check_position_tvpi_mismatch():
     assert check_position(make_position(tvpi_reported=2.50)) == ["tvpi_mismatch"]
+
+
+def _roc_position(tvpi: float):
+    # C=100, D=80, NAV=60: (D + NAV) / C = 1.40
+    return make_position(
+        commitment_musd=100.0,
+        contributed_musd=100.0,
+        distributed_musd=80.0,
+        nav_musd=60.0,
+        tvpi_reported=tvpi,
+    )
+
+
+def test_implied_roc():
+    # (100 * 1.5 - 80 - 60) / 0.5 = 20
+    assert implied_roc(_roc_position(1.50)) == pytest.approx(20.0)
+
+
+def test_check_position_tvpi_net_of_roc_passes():
+    # R = 20: (80 - 20 + 60) / (100 - 20) = 1.50
+    assert check_position(_roc_position(1.50)) == []
+
+
+def test_check_position_tvpi_with_negative_roc_is_flagged():
+    # R = (130 - 140) / 0.3 = -33.3: impossible
+    assert check_position(_roc_position(1.30)) == ["tvpi_mismatch"]
 
 
 def test_check_position_unfunded_fund_has_no_flags():

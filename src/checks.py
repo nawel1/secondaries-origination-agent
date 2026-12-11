@@ -21,12 +21,30 @@ def tvpi_range(position: Position) -> tuple[float, float]:
     return low - TVPI_ROUNDING, high + TVPI_ROUNDING
 
 
+def implied_roc(position: Position) -> float:
+    """Recallable return of capital R implied by TVPI = (D - R + NAV) / (C - R)."""
+    tvpi = position.tvpi_reported
+    return (
+        position.contributed_musd * tvpi - position.distributed_musd - position.nav_musd
+    ) / (tvpi - 1)
+
+
+def roc_explains_tvpi(position: Position) -> bool:
+    """True if a plausible R (0 to min(C, D), with rounding) explains the reported TVPI."""
+    if position.tvpi_reported == 1:
+        return False
+    roc = implied_roc(position)
+    limit = min(position.contributed_musd, position.distributed_musd)
+    return -ROUNDING <= roc <= limit + ROUNDING
+
+
 def check_position(position: Position) -> list[str]:
     """Return the flags for one position (empty list if nothing is suspicious)."""
     flags: list[str] = []
     if position.tvpi_reported is not None and position.contributed_musd > ROUNDING:
         low, high = tvpi_range(position)
-        if not low <= position.tvpi_reported <= high:
+        in_range = low <= position.tvpi_reported <= high
+        if not in_range and not roc_explains_tvpi(position):
             flags.append("tvpi_mismatch")
     if position.nav_musd < 0:
         flags.append("negative_nav")

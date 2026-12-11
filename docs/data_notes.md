@@ -130,7 +130,12 @@
   - Public Pension Capital is an evergreen fund (no successor funds): set through the
     corrections file.
   - Some names hide the real fund: NOAL is Novalpina Capital Partners I (see above).
-  
+- Reports before 2024 (at least 2021-2023) compute TVPI net of recallable return of
+  capital R: TVPI = (distributed - R + nav) / (contributed - R). The printed TVPI is
+  therefore further from 1 than (distributed + nav) / contributed. The quality check
+  accepts a row if the implied R is between 0 and min(contributed, distributed).
+  The printed TVPI is not comparable across reports: use the TVPI recomputed from
+  the amounts for any analysis over time.
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
   No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in all 10 reports. It is converted once and then kept fixed. Contributed, distributed and NAV do move with the exchange rate. A non-round USD commitment is a hint of a non-USD fund.

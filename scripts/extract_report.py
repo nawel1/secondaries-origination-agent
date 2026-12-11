@@ -6,9 +6,9 @@ from pathlib import Path
 from src.extract import extract_page_with_usage, load_prompt, make_client
 from src.ingest import read_pages
 
-PDF_PATH = Path("data/raw/operf_pe_2026Q2.pdf")
+PDF_PATH = Path("data/raw/operf_pe_2021Q1.pdf")
 PROMPT_PATH = Path("prompts/extract_v1.md")
-OUTPUT_PATH = Path("data/interim/operf_pe_2026Q2_positions.json")
+OUTPUT_PATH = Path("data/interim/operf_pe_2021Q1_positions.json")
 
 
 def main() -> None:
