@@ -16,7 +16,7 @@ from src.extract import DEFAULT_MODEL, load_prompt
 from src.schemas import Mandate
 from src.tools import TOOLS, run_tool
 
-MANDATE_PROMPT_PATH = Path("prompts/mandate_v1.md")
+MANDATE_PROMPT_PATH = Path("prompts/mandate_v2.md")
 AGENT_PROMPT_PATH = Path("prompts/agent_v1.md")
 MAX_TOKENS = 4096
 
@@ -52,12 +52,14 @@ class AgentRun(BaseModel):
     duration_s: float = 0.0
 
 
-def parse_mandate(text: str, client: Anthropic, model: str) -> tuple[Mandate, Any]:
+def parse_mandate(
+    text: str, client: Anthropic, model: str, prompt_path: Path = MANDATE_PROMPT_PATH
+) -> tuple[Mandate, Any]:
     """Structured Mandate from the buyer's text; returns (mandate, usage)."""
     response = client.messages.parse(
         model=model,
         max_tokens=MAX_TOKENS,
-        system=load_prompt(MANDATE_PROMPT_PATH),
+        system=load_prompt(prompt_path),
         messages=[{"role": "user", "content": text}],
         output_format=Mandate,
     )

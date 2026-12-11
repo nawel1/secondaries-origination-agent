@@ -7,7 +7,7 @@ import httpx2  # the HTTP client used by the anthropic SDK
 import pytest
 from anthropic import APIConnectionError
 
-from src.agent import run_agent
+from src.agent import parse_mandate, run_agent
 from src.db import connect_readonly, create_schema, insert_fund_profile, insert_position
 from src.runs import init_runs_db, save_run
 from src.schemas import FundProfile, Mandate
@@ -184,3 +184,19 @@ def test_runs_are_saved_including_failed_ones(conn, tmp_path):
 def test_runs_db_refuses_operf_db(tmp_path):
     with pytest.raises(ValueError):
         init_runs_db(tmp_path / "operf.db")
+
+
+def test_parse_mandate_uses_the_given_prompt(tmp_path):
+    prompt = tmp_path / "mandate_test.md"
+    prompt.write_text("Test mandate prompt.", encoding="utf-8")
+    calls = []
+    parsed = SimpleNamespace(parsed_output=Mandate(), stop_reason="end_turn", usage=_usage(1, 1))
+    client = SimpleNamespace(messages=SimpleNamespace(
+        parse=lambda **kwargs: calls.append(kwargs) or parsed))
+
+    parse_mandate("Buyout funds", client, MODEL, prompt)
+    parse_mandate("Buyout funds", client, MODEL)
+
+    assert calls[0]["system"] == "Test mandate prompt."
+    assert calls[1]["system"].startswith("# Role")
+    assert "Exclusions" in calls[1]["system"]  # default is mandate_v2
