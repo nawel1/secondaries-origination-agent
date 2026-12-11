@@ -1,0 +1,162 @@
+"""Agent loop: parse the mandate, then let Claude call the read-only tools."""
+
+import json
+import sqlite3
+import time
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
+
+from anthropic import Anthropic, APIError
+from pydantic import BaseModel, Field
+
+from src.db import latest_report_date
+from src.extract import DEFAULT_MODEL, load_prompt
+from src.schemas import Mandate
+from src.tools import TOOLS, run_tool
+
+MANDATE_PROMPT_PATH = Path("prompts/mandate_v1.md")
+AGENT_PROMPT_PATH = Path("prompts/agent_v1.md")
+MAX_TOKENS = 4096
+
+# USD per million tokens: (input, output). Fill in from https://www.anthropic.com/pricing
+PRICES_PER_MTOK: dict[str, tuple[float, float]] = {}
+
+
+class AgentStep(BaseModel):
+    """One tool call made by the model."""
+
+    name: str
+    input: dict
+    output: Any = None
+    error: str | None = None
+    duration_s: float
+
+
+class AgentRun(BaseModel):
+    run_id: str
+    started_at: datetime
+    model: str
+    mandate_text: str
+    mandate: Mandate | None = None
+    as_of: date | None = None
+    status: Literal["ok", "max_steps", "error"] = "ok"
+    answer: str = ""
+    error: str | None = None
+    steps: list[AgentStep] = Field(default_factory=list)
+    n_model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
+    duration_s: float = 0.0
+
+
+def parse_mandate(text: str, client: Anthropic, model: str) -> tuple[Mandate, Any]:
+    """Structured Mandate from the buyer's text; returns (mandate, usage)."""
+    response = client.messages.parse(
+        model=model,
+        max_tokens=MAX_TOKENS,
+        system=load_prompt(MANDATE_PROMPT_PATH),
+        messages=[{"role": "user", "content": text}],
+        output_format=Mandate,
+    )
+    if response.parsed_output is None:
+        raise ValueError(f"mandate not parsed (stop_reason={response.stop_reason})")
+    return response.parsed_output, response.usage
+
+
+def first_message(mandate: Mandate, as_of: date) -> str:
+    unsupported = "\n".join(f"- {c}" for c in mandate.unsupported_criteria) or "none"
+    return (
+        f"Report date (as_of): {as_of.isoformat()}\n\n"
+        f"Mandate:\n{mandate.model_dump_json(indent=2)}\n\n"
+        f"Unsupported criteria:\n{unsupported}"
+    )
+
+
+def _text(content: list) -> str:
+    return "\n".join(b.text for b in content if b.type == "text").strip()
+
+
+def _call_tool(conn: sqlite3.Connection, block: Any) -> tuple[AgentStep, dict]:
+    """Run one tool_use block; errors become an is_error tool_result."""
+    start = time.perf_counter()
+    try:
+        output = run_tool(conn, block.name, block.input)
+        step = AgentStep(name=block.name, input=block.input, output=output,
+                         duration_s=time.perf_counter() - start)
+        result = {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(output)}
+    except Exception as e:  # noqa: BLE001 - the loop never crashes on a tool
+        error = f"{type(e).__name__}: {e}"
+        step = AgentStep(name=block.name, input=block.input, error=error,
+                         duration_s=time.perf_counter() - start)
+        result = {"type": "tool_result", "tool_use_id": block.id, "content": error,
+                  "is_error": True}
+    return step, result
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int,
+             prices: dict[str, tuple[float, float]]) -> float | None:
+    """Cost from token counts; None if the model has no price."""
+    if model not in prices:
+        return None
+    price_in, price_out = prices[model]
+    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+
+
+def run_agent(
+    mandate_text: str,
+    client: Anthropic,
+    conn: sqlite3.Connection,
+    model: str = DEFAULT_MODEL,
+    as_of: date | None = None,
+    max_steps: int = 8,
+    prices: dict[str, tuple[float, float]] = PRICES_PER_MTOK,
+) -> AgentRun:
+    """Run the agent on one mandate. Always returns an AgentRun, even on failure."""
+    start = time.perf_counter()
+    run = AgentRun(run_id=uuid4().hex, started_at=datetime.now(UTC), model=model,
+                   mandate_text=mandate_text)
+
+    def add_usage(usage: Any) -> None:
+        run.input_tokens += usage.input_tokens
+        run.output_tokens += usage.output_tokens
+
+    try:
+        run.mandate, usage = parse_mandate(mandate_text, client, model)
+        add_usage(usage)
+        run.as_of = as_of or latest_report_date(conn)
+        system = load_prompt(AGENT_PROMPT_PATH)
+        messages: list[dict] = [
+            {"role": "user", "content": first_message(run.mandate, run.as_of)}
+        ]
+        while True:
+            response = client.messages.create(
+                model=model, max_tokens=MAX_TOKENS, system=system, tools=TOOLS,
+                messages=messages,
+            )
+            run.n_model_calls += 1
+            add_usage(response.usage)
+            if response.stop_reason != "tool_use":
+                run.answer = _text(response.content)
+                break
+            if run.n_model_calls >= max_steps:
+                run.status = "max_steps"
+                run.answer = _text(response.content)
+                break
+            messages.append({"role": "assistant", "content": response.content})
+            results = []
+            for block in response.content:
+                if block.type == "tool_use":
+                    step, result = _call_tool(conn, block)
+                    run.steps.append(step)
+                    results.append(result)
+            messages.append({"role": "user", "content": results})
+    except (APIError, ValueError) as e:
+        run.status = "error"
+        run.error = f"{type(e).__name__}: {e}"
+
+    run.cost_usd = cost_usd(model, run.input_tokens, run.output_tokens, prices)
+    run.duration_s = time.perf_counter() - start
+    return run
