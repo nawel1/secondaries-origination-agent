@@ -124,11 +124,24 @@ def load_allocation(conn: sqlite3.Connection, csv_path: Path) -> None:
 
 
 def apply_fund_aliases(conn: sqlite3.Connection, csv_path: Path) -> None:
-    """Replace old fund keys (e.g. after a fund rename) with their alias target."""
+    """Replace old fund keys (e.g. after a fund rename) with their alias target.
+
+    Raises ValueError if a row does not have exactly 2 columns, or if a target
+    fund_key is not in positions after aliasing.
+    """
     with csv_path.open(encoding="utf-8", newline="") as f:
-        for row in csv.DictReader(f):
-            old, new = row["old_fund_key"].strip(), row["fund_key"].strip()
-            conn.execute("UPDATE positions SET fund_key = ? WHERE fund_key = ?", (new, old))
+        rows = list(csv.reader(f))
+    for line, row in enumerate(rows, 1):
+        if len(row) != 2:
+            raise ValueError(f"{csv_path} line {line}: expected 2 columns, got {len(row)}: {row}")
+    targets = []
+    for old, new in rows[1:]:
+        old, new = old.strip(), new.strip()
+        conn.execute("UPDATE positions SET fund_key = ? WHERE fund_key = ?", (new, old))
+        targets.append(new)
+    for new in targets:
+        if not conn.execute("SELECT 1 FROM positions WHERE fund_key = ?", (new,)).fetchone():
+            raise ValueError(f"{csv_path}: alias target {new!r} not found in positions")
 
 
 def load_fund_profiles(
