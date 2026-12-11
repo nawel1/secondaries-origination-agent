@@ -19,13 +19,15 @@ ALLOCATION = [
 ]
 
 
-def _profile(fund_key: str, series: str, is_evergreen: bool = False) -> FundProfile:
+def _profile(
+    fund_key: str, series: str, is_evergreen: bool = False, vehicle_type: str = "direct"
+) -> FundProfile:
     return FundProfile(
         fund_key=fund_key,
         manager="Manager",
         series=series,
         strategy="buyout",
-        vehicle_type="direct",
+        vehicle_type=vehicle_type,
         region="global",
         is_evergreen=is_evergreen,
         confidence="high",
@@ -84,6 +86,16 @@ def test_later_fund_in_series_turns_non_reup_off_even_if_sold():
     [s] = score_funds(AS_OF, positions, profiles, ALLOCATION)
     assert s.fund_key == "gpe ix"
     assert s.non_reup_signal == 0.0
+
+
+def test_later_co_investment_in_series_is_not_a_successor():
+    profiles = {
+        "aep iv": _profile("aep iv", "AEP"),
+        "aep iv co-invest": _profile("aep iv co-invest", "AEP", vehicle_type="co_investment"),
+    }
+    positions = [_pos("aep iv", 2016), _pos("aep iv co-invest", 2018)]
+    scores = {s.fund_key: s for s in score_funds(AS_OF, positions, profiles, ALLOCATION)}
+    assert scores["aep iv"].non_reup_signal == 1.0
 
 
 def test_candidates_exclude_small_nav_and_sold():

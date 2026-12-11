@@ -28,11 +28,13 @@ def age_signal(age: int) -> float:
 
 
 def has_later_fund(position: dict, positions: list[dict], profiles: dict[str, FundProfile]) -> bool:
-    """True if another fund of the same series with a later vintage is in positions."""
-    series = profiles[position["fund_key"]].series
+    """True if a successor is in positions: another fund of the same series and the same
+    vehicle_type (a co-investment is not a successor of the main fund), later vintage."""
+    profile = profiles[position["fund_key"]]
     return any(
         p["fund_key"] != position["fund_key"]
-        and profiles[p["fund_key"]].series == series
+        and profiles[p["fund_key"]].series == profile.series
+        and profiles[p["fund_key"]].vehicle_type == profile.vehicle_type
         and p["vintage"] > position["vintage"]
         for p in positions
     )
