@@ -17,6 +17,9 @@
 | 13 | Anything with NAV over $250 million | pass |
 | 14 | Secondaries funds | pass |
 | 15 | Mid-life buyout funds, between 5 and 9 years old, excluding Asia | regions: expected [], got [europe, global, north_america, other]; unsupported_criteria: expected [asia], got [] |
+| 16 | Any strategy except venture, NAV above $30M | strategies: expected [], got [buyout, credit, growth, other]; unsupported_criteria: expected [venture], got [] |
+| 17 | Funds outside North America, vintage 2015 or later | regions: expected [], got [asia, europe, other]; unsupported_criteria: expected [north america], got [] |
+| 18 | Non-credit buyout or growth funds in Europe | unsupported_criteria: expected [credit], got [] |
 
 ## Per-field accuracy
 
@@ -24,26 +27,28 @@ A mandate that failed to parse counts as wrong on every field.
 
 | Field | Correct |
 |---|---|
-| vintage_min | 15/15 |
-| vintage_max | 15/15 |
-| age_min_years | 15/15 |
-| age_max_years | 15/15 |
-| nav_min_musd | 15/15 |
-| nav_max_musd | 15/15 |
-| strategies | 15/15 |
-| vehicle_types | 15/15 |
-| regions | 14/15 |
-| unsupported_criteria | 14/15 |
+| vintage_min | 18/18 |
+| vintage_max | 18/18 |
+| age_min_years | 18/18 |
+| age_max_years | 18/18 |
+| nav_min_musd | 18/18 |
+| nav_max_musd | 18/18 |
+| strategies | 17/18 |
+| vehicle_types | 18/18 |
+| regions | 16/18 |
+| unsupported_criteria | 14/18 |
 
 ## Added criteria (filled although the mandate did not ask)
 
 - #15: regions
+- #16: strategies
+- #17: regions
 
 ## Summary
 
-- Mandates fully correct: 14/15
+- Mandates fully correct: 14/18
 - Parse errors: 0
-- Added criteria: 1
-- Tokens: 27680 in / 1875 out
-- Total cost: $0.0741
-- Latency p50 / p95: 1.34 s / 3.15 s
+- Added criteria: 3
+- Tokens: 33214 in / 2627 out
+- Total cost: $0.0927
+- Latency p50 / p95: 1.32 s / 3.29 s

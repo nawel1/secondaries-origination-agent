@@ -21,8 +21,10 @@ AGENT_PROMPT_PATH = Path("prompts/agent_v1.md")
 MAX_TOKENS = 4096
 
 # USD per million tokens: (input, output). Fill in from https://www.anthropic.com/pricing
-PRICES_PER_MTOK: dict[str, tuple[float, float]] = {"claude-sonnet-5-5": (2.0, 10.0)}
-
+PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
+    "claude-sonnet-5-5": (2.0, 10.0),
+    "claude-haiku-5-5": (0.10, 0.50),
+}
 
 class AgentStep(BaseModel):
     """One tool call made by the model."""
