@@ -3,7 +3,7 @@ import json
 import sqlite3
 from types import SimpleNamespace
 
-import httpx
+import httpx2  # the HTTP client used by the anthropic SDK
 import pytest
 from anthropic import APIConnectionError
 
@@ -153,7 +153,7 @@ def test_no_match_mandate_ends_ok(conn):
 
 
 def test_api_error_gives_status_error(conn):
-    error = APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+    error = APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
     run = _run(FakeClient(Mandate(), [error]), conn)
 
     assert run.status == "error"
@@ -167,7 +167,7 @@ def test_runs_are_saved_including_failed_ones(conn, tmp_path):
         _response([_text("Done.")], "end_turn"),
     ]), conn)
     failed = _run(FakeClient(Mandate(), [
-        APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+        APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
     ]), conn)
 
     runs_conn = init_runs_db(tmp_path / "runs.db")
