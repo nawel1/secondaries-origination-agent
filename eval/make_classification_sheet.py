@@ -45,7 +45,7 @@ def sheet_rows(funds: list[dict], navs: dict[str, float | None]) -> list[dict]:
     ]
 
 
-def write_sheet(path: Path, rows: list[dict]) -> None:
+def write_sheet(path: Path, rows: list[dict], columns: list[str] = COLUMNS) -> None:
     """Create the labels file; refuse to overwrite an existing one."""
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -53,7 +53,7 @@ def write_sheet(path: Path, rows: list[dict]) -> None:
     except FileExistsError:
         raise FileExistsError(f"{path} already exists: not overwriting labels") from None
     with f:
-        writer = csv.DictWriter(f, fieldnames=COLUMNS)
+        writer = csv.DictWriter(f, fieldnames=columns)
         writer.writeheader()
         writer.writerows(rows)
 
