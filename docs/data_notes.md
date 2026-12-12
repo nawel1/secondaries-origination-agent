@@ -109,6 +109,9 @@
   (24.1% to 26.4% vs 21.5%); the September 2024 sales while it was above 27.5% (27.9%).
 - Sales are decided in batches, so the effective sample for score validation is the number
   of sale decisions, not the number of funds.
+- A sale needs something to sell: Warburg Pincus Private Equity X (June 2021) had a NAV
+  of 0.0 in the previous report, so it was not a candidate and no score could rank it.
+  The score evaluation therefore uses 17 sales in 4 decisions.
 
 ## Extraction
 - pdfplumber keeps each table row on one text line, with asterisks and "n.m." preserved.
@@ -117,7 +120,10 @@
 - 22 reports, Q1 2021 to Q2 2026: 387 to 454 positions per report (9,417 in total).
 - Tokens per report: ~40,000 to 46,000 input and ~44,000 to 56,000 output
   (output varies between runs).
-- Estimated cost: ~$0.50 to $0.60 per report, ~$13 for the 22 quarters.
+- Cost (computed from the recorded tokens at list prices, eval/cost_latency.py):
+  $0.52 to $0.65 per report, $13.14 for the 22 quarters. Output tokens are about 85% of
+  the cost. Duration was not recorded. A re-extraction run by mistake (~$0.60) is not
+  included.
 - Full extraction takes a while (about 4 sequential API calls per page); results are cached
   in data/interim/ so the database can be rebuilt without new API calls.
 
@@ -169,7 +175,8 @@
   - all funds with region "other".
   Funds with a NAV below $1M in the latest report were skipped (nothing left to sell),
   as were the 40 funds of data/eval/classification_eval_funds.csv (kept blind for evaluation).
-  Result: 15 funds corrected.
+  Result: 15 funds corrected in this review; 26 in total after the series and evaluation
+  corrections below (as printed by build_db).
 - Findings:
   - In this portfolio, region "other" means Latin America (Advent Latin American, Exxel).
     The vocabulary has no latin_america value; adding one would need a new prompt version.
@@ -182,11 +189,18 @@
     (one of the manager's open-ended accounts, the largest position). Set through the
     corrections file.
   - Some names hide the real fund: NOAL is Novalpina Capital Partners I (see above).
-  - Classification evaluation (40 blind-labelled funds): the corrections for KKR North
-    America XI and KKR Millennium change only the series (not evaluated). The corrections
-    for Sherpa Healthcare Fund I and TPG Healthcare Partners I and II were made after
-    labelling, from the evaluation's own findings. Accuracy is computed on the raw model
-    output, so it is unaffected.
+  - The boundary between global and north_america is not defined in the prompt; most
+    region disagreements in the evaluation come from it. A definition would need a new
+    prompt version.
+- Classification evaluation (eval/classification_eval.py): the 40 blind funds were
+  labelled by hand from public sources before looking at the model output. "?" marks an
+  unknown field (4 regions). Accuracy on the raw classify_v2 output: strategy 38/40,
+  vehicle type 38/40, region 32/36. High confidence: 25/25 fully correct; medium: 8/15.
+  - The corrections for KKR North America XI and KKR Millennium change only the series
+    (not evaluated). The corrections for Sherpa Healthcare Fund I and II and TPG Healthcare
+    Partners I and II were made after labelling, from the evaluation's own findings.
+    Accuracy is computed on the raw model output, so it is unaffected (checked by
+    re-running the evaluation).
 
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
