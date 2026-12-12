@@ -21,34 +21,34 @@
 
 Random sample: 40 rows, seed 0, stratified: one row per report (22), then 18 drawn uniformly over the remaining rows. Hard rows: selected by rule on the PDF text, never overlapping the random rows.
 
-Skipped (unfilled) rows: 51. Unjoinable rows (page rows do not match the text): 0.
+Skipped (unfilled) rows: 0. Unjoinable rows (page rows do not match the text): 0.
 
 ## Accuracy
 
 | Field | random | hard |
 |---|---|---|
-| fund_name | 0/0 | 0/0 |
-| vintage | 0/0 | 0/0 |
-| sold | 0/0 | 0/0 |
-| commitment | 0/0 | 0/0 |
-| contributed | 0/0 | 0/0 |
-| distributed | 0/0 | 0/0 |
-| nav | 0/0 | 0/0 |
-| tvpi | 0/0 | 0/0 |
-| irr | 0/0 | 0/0 |
-| **row (all fields correct)** | 0/0 | 0/0 |
+| fund_name | 40/40 (100%) | 11/11 (100%) |
+| vintage | 40/40 (100%) | 11/11 (100%) |
+| sold | 40/40 (100%) | 11/11 (100%) |
+| commitment | 40/40 (100%) | 11/11 (100%) |
+| contributed | 40/40 (100%) | 11/11 (100%) |
+| distributed | 40/40 (100%) | 11/11 (100%) |
+| nav | 40/40 (100%) | 11/11 (100%) |
+| tvpi | 40/40 (100%) | 11/11 (100%) |
+| irr | 40/40 (100%) | 11/11 (100%) |
+| **row (all fields correct)** | 40/40 (100%) | 11/11 (100%) |
 
 ### Hard rows by rule
 
 | Rule | Rows all correct |
 |---|---|
-| negative_paren | 0/0 |
-| nm | 0/0 |
-| nm_lone | 0/0 |
-| hash | 0/0 |
-| footnote_marker | 0/0 |
-| year_name | 0/0 |
-| sold | 0/0 |
+| negative_paren | 2/2 (100%) |
+| nm | 1/1 (100%) |
+| nm_lone | 1/1 (100%) |
+| hash | 1/1 (100%) |
+| footnote_marker | 2/2 (100%) |
+| year_name | 2/2 (100%) |
+| sold | 2/2 (100%) |
 
 ## Mismatches
 
