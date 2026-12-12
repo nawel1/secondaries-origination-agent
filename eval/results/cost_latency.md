@@ -2,26 +2,26 @@
 
 ## Agent runs (data/runs.db)
 
-Runs started at or after 2026-12-11T23:41:52.156852+00:00.
+Runs started at or after 2026-12-12T18:47:47.531147+00:00.
 Latency and cost per run are over all runs, failed ones included. Cost per successful run = total cost of all runs / number of ok runs. n/a: no price for the model.
 
 ### claude-haiku-5-5
 
-- Runs: 18 (ok 18, max_steps 0, error 0)
-- Latency p50 / p95: 16.4 s / 23.8 s (n=18)
-- Cost per run mean / p50 / p95: $0.0064 / $0.0050 / $0.0177 (n=18)
-- Cost per successful run: $0.0064 (18 ok of 18)
-- Mean tokens: 45820 in / 3544 out
-- Mean model calls / tool calls: 3.5 / 4.9
+- Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
+- Latency p50 / p95: 16.4 s / 24.0 s (n=18)
+- Cost per run mean / p50 / p95: $0.0053 / $0.0051 / $0.0141 (n=18)
+- Cost per successful run: $0.0056 (17 ok of 18)
+- Mean tokens: 36354 in / 3285 out
+- Mean model calls / tool calls: 3.2 / 4.6
 
 ### claude-sonnet-5-5
 
-- Runs: 18 (ok 18, max_steps 0, error 0)
-- Latency p50 / p95: 22.3 s / 42.4 s (n=18)
-- Cost per run mean / p50 / p95: $0.1511 / $0.0953 / $0.4845 (n=18)
-- Cost per successful run: $0.1511 (18 ok of 18)
-- Mean tokens: 58311 in / 3443 out
-- Mean model calls / tool calls: 3.7 / 5.7
+- Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
+- Latency p50 / p95: 21.3 s / 39.7 s (n=18)
+- Cost per run mean / p50 / p95: $0.1249 / $0.0921 / $0.3931 (n=18)
+- Cost per successful run: $0.1322 (17 ok of 18)
+- Mean tokens: 47314 in / 3024 out
+- Mean model calls / tool calls: 3.4 / 5.2
 
 ## Extraction (data/operf.db, extraction_runs)
 
