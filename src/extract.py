@@ -24,14 +24,6 @@ def load_prompt(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def extract_page(
-    page: ReportPage, client: Anthropic, prompt: str, model: str = DEFAULT_MODEL
-) -> list[Position]:
-    """Extract all fund rows from one page and attach the page's source fields."""
-    positions, _, _ = extract_page_with_usage(page, client, prompt, model)
-    return positions
-
-
 def extract_page_with_usage(
     page: ReportPage, client: Anthropic, prompt: str, model: str = DEFAULT_MODEL
 ) -> tuple[list[Position], list[dict], Usage]:

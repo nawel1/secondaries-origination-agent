@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.extract import MAX_TOKENS, extract_page, extract_page_with_usage, make_client
+from src.extract import MAX_TOKENS, extract_page_with_usage, make_client
 from src.schemas import ExtractedPage, PositionRow, ReportPage
 
 PROMPT = "Extract fund rows."
@@ -61,14 +61,15 @@ def _page(as_of: date | None = date(2026, 6, 30)) -> ReportPage:
 
 def test_extract_page_returns_one_position_per_row():
     client = FakeClient(ExtractedPage(positions=ROWS))
-    positions = extract_page(_page(), client, PROMPT, model="test-model")
+    positions, _, _ = extract_page_with_usage(_page(), client, PROMPT, model="test-model")
     assert len(positions) == 2
     assert [p.fund_name for p in positions] == [r.fund_name for r in ROWS]
 
 
 def test_extract_page_copies_source_fields_from_page():
     page = _page()
-    positions = extract_page(page, FakeClient(ExtractedPage(positions=ROWS)), PROMPT)
+    client = FakeClient(ExtractedPage(positions=ROWS))
+    positions, _, _ = extract_page_with_usage(page, client, PROMPT)
     for p in positions:
         assert p.as_of == page.as_of
         assert p.source_file == page.source_file
@@ -77,7 +78,7 @@ def test_extract_page_copies_source_fields_from_page():
 
 def test_extract_page_sends_expected_request():
     client = FakeClient(ExtractedPage(positions=ROWS))
-    extract_page(_page(), client, PROMPT, model="test-model")
+    extract_page_with_usage(_page(), client, PROMPT, model="test-model")
     (call,) = client.messages.calls
     assert call["output_format"] is ExtractedPage
     assert call["system"] == PROMPT
@@ -89,7 +90,7 @@ def test_extract_page_sends_expected_request():
 def test_extract_page_without_as_of_raises():
     client = FakeClient(ExtractedPage(positions=ROWS))
     with pytest.raises(ValueError):
-        extract_page(_page(as_of=None), client, PROMPT)
+        extract_page_with_usage(_page(as_of=None), client, PROMPT)
     assert client.messages.calls == []
 
 
