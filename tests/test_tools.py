@@ -1,4 +1,3 @@
-import json
 import sqlite3
 from datetime import date
 
@@ -11,16 +10,15 @@ from src.db import (
     insert_allocation,
     insert_fund_profile,
     insert_position,
-    insert_source_page,
 )
-from src.schemas import FundProfile, Mandate, ReportPage
+from src.schemas import FundProfile, Mandate
+from src.scoring import is_candidate
 from src.tools import (
-    TOOLS,
+    MANAGER_HISTORY_TOOL,
+    ManagerHistoryInput,
+    _matching_rows,
     get_manager_history,
-    get_source_page,
-    run_tool,
     score_positions,
-    search_positions,
 )
 from tests.helpers import make_position
 
@@ -61,8 +59,6 @@ def conn(tmp_path):
                         confidence="high"),
             ["series"] if key == "usv 2014" else [],
         )
-    insert_source_page(w, ReportPage(source_file=Q2_FILE, page_number=1, as_of=Q2,
-                                     text="As of June 30, 2026\n2022 Advent ..."), 6, 6)
     insert_allocation(w, {"as_of": "2026-06-30", "actual_pct": 23.1, "target_pct": 20.0,
                           "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
     w.commit()
@@ -72,8 +68,9 @@ def conn(tmp_path):
     ro.close()
 
 
-def _keys(result: dict) -> list[str]:
-    return [p["fund_key"] for p in result["positions"]]
+def _candidates(conn, mandate: Mandate, as_of: date = Q2) -> list[str]:
+    """Candidates kept by the mandate filter, largest NAV first."""
+    return [r["fund_key"] for r in _matching_rows(conn, mandate, as_of) if is_candidate(r)]
 
 
 def test_readonly_connection_rejects_writes(conn):
@@ -81,40 +78,22 @@ def test_readonly_connection_rejects_writes(conn):
         conn.execute("DELETE FROM positions")
 
 
-def test_search_positions_latest_report_excludes_sold_and_small(conn):
-    result = search_positions(conn, Mandate())
-    assert result["as_of"] == "2026-06-30"
-    assert _keys(result) == [
+def test_filter_without_criteria_keeps_every_position_of_the_report(conn):
+    assert len(_matching_rows(conn, Mandate(), Q2)) == 7  # sold and small ones included
+    assert _candidates(conn, Mandate()) == [
         "advent international gpe viii", "advent international gpe x", "usv 2014", "o'brien fund i"
     ]
-    assert (result["total"], result["truncated"]) == (4, False)
-    first = result["positions"][0]
-    assert first["manager"] == "Advent International"
-    assert first["is_evergreen"] is False
-    assert first["tvpi_computed"] == round((2.1 + 300.0) / 139.6, 2)
-    assert (first["source_file"], first["source_page"]) == (Q2_FILE, 1)
-    assert "tvpi_reported" not in first
-    corrected = {p["fund_key"]: p["corrected_fields"] for p in result["positions"]}
-    assert corrected["usv 2014"] == ["series"]
-    assert corrected["advent international gpe viii"] == []
 
 
-def test_search_positions_applies_mandate_filters(conn):
+def test_filter_applies_every_criterion(conn):
     mandate = Mandate(strategies=["buyout", "venture"], vintage_min=2014, nav_max_musd=260)
-    assert _keys(search_positions(conn, mandate)) == ["advent international gpe x", "usv 2014"]
-    assert _keys(search_positions(conn, Mandate(regions=["europe"]))) == ["o'brien fund i"]
-    assert _keys(search_positions(conn, Mandate(vehicle_types=["secondaries"]))) == []
+    assert _candidates(conn, mandate) == ["advent international gpe x", "usv 2014"]
+    assert _candidates(conn, Mandate(regions=["europe"])) == ["o'brien fund i"]
+    assert _candidates(conn, Mandate(vehicle_types=["secondaries"])) == []
 
 
-def test_search_positions_older_report(conn):
-    result = search_positions(conn, Mandate(), as_of=Q1)
-    assert [p["nav_musd"] for p in result["positions"]] == [200.0]
-
-
-def test_search_positions_limit_and_truncated(conn):
-    result = search_positions(conn, Mandate(), limit=2)
-    assert len(result["positions"]) == 2
-    assert (result["total"], result["truncated"]) == (4, True)
+def test_filter_older_report(conn):
+    assert [r["nav_musd"] for r in _matching_rows(conn, Mandate(), Q1)] == [200.0]
 
 
 def _ranked(result: dict) -> list[str]:
@@ -133,6 +112,14 @@ def test_score_positions_ranks_candidates_with_details(conn):
     assert top["tvpi_computed"] == round((2.1 + 300.0) / 139.6, 2)
     assert (top["source_file"], top["source_page"]) == (Q2_FILE, 1)
     assert top["reasons"][0] == "10 years old"
+    assert top["is_evergreen"] is False
+    assert "tvpi_reported" not in top and "sold_secondary" not in top
+
+
+def test_score_positions_returns_corrected_fields(conn):
+    corrected = {f["fund_key"]: f["corrected_fields"] for f in score_positions(conn, Mandate())["funds"]}
+    assert corrected["usv 2014"] == ["series"]
+    assert corrected["advent international gpe viii"] == []
 
 
 def test_score_positions_no_match(conn):
@@ -147,15 +134,12 @@ def test_score_positions_successor_outside_the_filters_still_counts(conn):
     assert fund["non_reup_signal"] == 0.0
 
 
-def test_score_positions_top_n_bounds(conn):
-    everything = _ranked(run_tool(conn, "score_positions", {"mandate": {}}))
+def test_score_positions_totals_do_not_depend_on_top_n(conn):
+    everything = _ranked(score_positions(conn, Mandate()))
     assert len(everything) == 4  # fewer candidates than the default top_n
-    result = run_tool(conn, "score_positions", {"mandate": {}, "top_n": 1})
+    result = score_positions(conn, Mandate(), top_n=1)
     assert _ranked(result) == everything[:1]
-    assert result["total_candidates"] == 4  # totals do not depend on top_n
-    for top_n in (0, 51):
-        with pytest.raises(ValidationError):
-            run_tool(conn, "score_positions", {"mandate": {}, "top_n": top_n})
+    assert result["total_candidates"] == 4
 
 
 @pytest.fixture
@@ -185,13 +169,12 @@ def big_conn(tmp_path):
     ro.close()
 
 
-def test_best_fund_beyond_the_search_limit_is_ranked_first(big_conn):
+def test_best_fund_is_ranked_first_among_all_candidates(big_conn):
     mandate = Mandate(strategies=["buyout"])
-    search = search_positions(big_conn, mandate)
-    assert search["truncated"] and "old fund" not in _keys(search)
+    assert _candidates(big_conn, mandate)[-1] == "old fund"  # smallest NAV of 64
 
     result = score_positions(big_conn, mandate)
-    assert result["total_candidates"] == search["total"] == 64
+    assert result["total_candidates"] == 64
     assert len(result["funds"]) == 10
     top = result["funds"][0]
     assert (top["fund_key"], top["manager"], top["source_page"]) == (
@@ -213,10 +196,10 @@ def test_score_ties_sorted_by_nav_then_fund_key(big_conn):
     Mandate(nav_min_musd=0.1, vintage_max=2015),
     Mandate(vehicle_types=["secondaries"]),
 ])
-def test_search_and_score_use_the_same_set(conn, mandate):
-    search, score = search_positions(conn, mandate), score_positions(conn, mandate, top_n=50)
-    assert set(_keys(search)) == set(_ranked(score))
-    assert search["total"] == score["total_candidates"]
+def test_every_matching_candidate_is_ranked(conn, mandate):
+    result = score_positions(conn, mandate, top_n=50)
+    assert set(_ranked(result)) == set(_candidates(conn, mandate))
+    assert result["total_candidates"] == len(result["funds"])
 
 
 def test_get_manager_history_case_insensitive(conn):
@@ -249,99 +232,46 @@ def test_get_manager_history_like_wildcards_match_literally(conn):
     assert get_manager_history(conn, "% Capital")["similar_managers"] == []
 
 
-def test_get_source_page(conn):
-    page = get_source_page(conn, Q2_FILE, 1)
-    assert page["text"].startswith("As of June 30, 2026")
-
-
-def test_get_source_page_unknown_raises(conn):
-    with pytest.raises(ValueError, match="not found"):
-        get_source_page(conn, Q2_FILE, 99)
-
-
 def test_quotes_in_values_do_not_break_queries(conn):
     assert [h["fund_key"] for h in get_manager_history(conn, "o'brien capital")["funds"]] == [
         "o'brien fund i"
     ]
     assert get_manager_history(conn, "x' OR '1'='1")["funds"] == []
     assert get_manager_history(conn, "o'brien partners")["similar_managers"] == ["O'Brien Capital"]
-    with pytest.raises(ValueError, match="not found"):
-        get_source_page(conn, "o'brien.pdf", 1)
 
 
-def test_run_tool_rejects_strategy_outside_vocabulary(conn):
+def test_manager_history_tool_definition():
+    assert MANAGER_HISTORY_TOOL["name"] == get_manager_history.__name__
+    assert MANAGER_HISTORY_TOOL["input_schema"]["required"] == ["manager"]
     with pytest.raises(ValidationError):
-        run_tool(conn, "search_positions", {"mandate": {"strategies": ["real_estate"]}})
-
-
-def test_run_tool_unknown_tool_raises(conn):
-    with pytest.raises(ValueError, match="unknown tool"):
-        run_tool(conn, "drop_tables", {})
-
-
-def test_run_tool_results_are_json_serializable(conn):
-    calls = [
-        ("search_positions", {"mandate": {}, "as_of": "2026-06-30", "limit": 2}),
-        ("score_positions", {"mandate": {"strategies": ["venture"]}}),
-        ("get_manager_history", {"manager": "Union Square Ventures"}),
-        ("get_source_page", {"source_file": Q2_FILE, "page_number": 1}),
-    ]
-    for name, tool_input in calls:
-        json.dumps(run_tool(conn, name, tool_input))
-
-
-def test_tool_definitions_have_name_description_schema():
-    assert [t["name"] for t in TOOLS] == [
-        "search_positions", "score_positions", "get_manager_history", "get_source_page"
-    ]
-    for tool in TOOLS:
-        assert tool["description"]
-        assert tool["input_schema"]["type"] == "object"
-
-
-def test_search_positions_limit_counts_candidates_only(tmp_path):
-    # The three largest positions by NAV are sold: limit must still return 2 candidates.
-    path = tmp_path / "sold_on_top.db"
-    w = sqlite3.connect(path)
-    create_schema(w)
-    for i, (nav, sold) in enumerate(
-        [(900.0, True), (800.0, True), (700.0, True), (30.0, False), (20.0, False), (10.0, False)]
-    ):
-        insert_position(w, make_position(fund_name=f"Fund {i}", nav_musd=nav, sold_secondary=sold), [])
-    w.commit()
-    w.close()
-
-    with connect_readonly(path) as ro:
-        result = search_positions(ro, Mandate(), limit=2)
-    assert [p["nav_musd"] for p in result["positions"]] == [30.0, 20.0]
-    assert (result["total"], result["truncated"]) == (3, True)
+        ManagerHistoryInput(manager="")
 
 
 # Ages at 2026-06-30: GPE VIII 10, GPE X 4, USV 2014 12, O'Brien 11.
 
 
-def test_search_positions_age_min_only(conn):
-    result = search_positions(conn, Mandate(age_min_years=11))
-    assert _keys(result) == ["usv 2014", "o'brien fund i"]
+def test_filter_age_min_only(conn):
+    assert _candidates(conn, Mandate(age_min_years=11)) == ["usv 2014", "o'brien fund i"]
 
 
-def test_search_positions_age_max_only(conn):
-    result = search_positions(conn, Mandate(age_max_years=10))
-    assert _keys(result) == ["advent international gpe viii", "advent international gpe x"]
+def test_filter_age_max_only(conn):
+    assert _candidates(conn, Mandate(age_max_years=10)) == [
+        "advent international gpe viii", "advent international gpe x"
+    ]
 
 
-def test_search_positions_age_min_and_max(conn):
-    result = search_positions(conn, Mandate(age_min_years=5, age_max_years=11))
-    assert _keys(result) == ["advent international gpe viii", "o'brien fund i"]
+def test_filter_age_min_and_max(conn):
+    assert _candidates(conn, Mandate(age_min_years=5, age_max_years=11)) == [
+        "advent international gpe viii", "o'brien fund i"
+    ]
 
 
-def test_search_positions_age_combined_with_vintage_range(conn):
+def test_filter_age_combined_with_vintage_range(conn):
     # age <= 11 -> vintage >= 2015; vintage_max 2015 -> only the 2015 fund
-    result = search_positions(conn, Mandate(age_max_years=11, vintage_max=2015))
-    assert _keys(result) == ["o'brien fund i"]
+    assert _candidates(conn, Mandate(age_max_years=11, vintage_max=2015)) == ["o'brien fund i"]
 
 
-def test_search_positions_age_depends_on_report_date(tmp_path):
+def test_filter_age_depends_on_report_date(tmp_path):
     path = tmp_path / "two_years.db"
     w = sqlite3.connect(path)
     create_schema(w)
@@ -353,7 +283,5 @@ def test_search_positions_age_depends_on_report_date(tmp_path):
 
     mandate = Mandate(age_min_years=10)
     with connect_readonly(path) as ro:
-        in_2025 = search_positions(ro, mandate, as_of=date(2025, 6, 30))
-        in_2026 = search_positions(ro, mandate, as_of=date(2026, 6, 30))
-    assert _keys(in_2025) == ["fund 2015"]
-    assert sorted(_keys(in_2026)) == ["fund 2015", "fund 2016"]
+        assert _candidates(ro, mandate, date(2025, 6, 30)) == ["fund 2015"]
+        assert _candidates(ro, mandate, date(2026, 6, 30)) == ["fund 2015", "fund 2016"]

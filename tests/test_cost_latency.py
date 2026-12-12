@@ -15,7 +15,7 @@ from eval.cost_latency import (
 )
 from eval.run_mandate_batch import run_batch
 from src.agent import AgentRun, AgentStep
-from src.db import connect_readonly, create_schema
+from src.db import connect_readonly, create_schema, insert_allocation
 from src.runs import init_runs_db, save_run
 from src.schemas import Mandate
 
@@ -114,6 +114,8 @@ def _operf(tmp_path, rows):
     w = sqlite3.connect(path)
     create_schema(w)
     w.executemany("INSERT INTO extraction_runs VALUES (?, ?, ?, ?, ?, ?)", rows)
+    insert_allocation(w, {"as_of": "2026-06-30", "actual_pct": 23.1, "target_pct": 20.0,
+                          "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
     w.commit()
     w.close()
     return connect_readonly(path)
@@ -140,7 +142,7 @@ def test_extraction_with_unpriced_model_has_no_total_cost(tmp_path):
 
 
 def test_batch_saves_failed_run_and_goes_on(tmp_path):
-    """First mandate: the API fails; second: the agent answers. Both runs are saved."""
+    """First mandate: the API fails; second: the run ends normally. Both runs are saved."""
     mandate = Mandate(strategies=["buyout"])
     parsed = SimpleNamespace(parsed_output=mandate, stop_reason="end_turn",
                              usage=SimpleNamespace(input_tokens=100, output_tokens=10))
@@ -152,10 +154,8 @@ def test_batch_saves_failed_run_and_goes_on(tmp_path):
             raise APIConnectionError(request=httpx2.Request("POST", "https://example.test"))
         return parsed
 
-    answer = SimpleNamespace(content=[SimpleNamespace(type="text", text="done")],
-                             stop_reason="end_turn",
-                             usage=SimpleNamespace(input_tokens=200, output_tokens=20))
-    client = SimpleNamespace(messages=SimpleNamespace(parse=parse, create=lambda **k: answer))
+    # No position in this database: the second run ends before any other model call.
+    client = SimpleNamespace(messages=SimpleNamespace(parse=parse))
 
     operf = _operf(tmp_path, [])
     runs_conn = init_runs_db(tmp_path / "runs.db")

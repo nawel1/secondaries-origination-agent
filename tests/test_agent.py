@@ -2,20 +2,38 @@ import copy
 import json
 import sqlite3
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx2  # the HTTP client used by the anthropic SDK
 import pytest
 from anthropic import APIConnectionError
 
-from src.agent import FILTER_FIELDS, has_applicable_criteria, parse_mandate, run_agent
-from src.db import connect_readonly, create_schema, insert_fund_profile, insert_position
+from src.agent import (
+    FILTER_FIELDS,
+    NO_CANDIDATE_ANSWER,
+    has_applicable_criteria,
+    parse_mandate,
+    run_agent,
+)
+from src.db import (
+    connect_readonly,
+    create_schema,
+    insert_allocation,
+    insert_fund_profile,
+    insert_position,
+)
+from src.extract import load_prompt
+from src.report import export_markdown, ranked_table
 from src.runs import init_runs_db, save_run
 from src.schemas import FundProfile, Mandate
 from tests.helpers import make_position
 
 MODEL = "test-model"
 PRICES = {MODEL: (3.0, 15.0)}
+Q1 = date(2026, 3, 31)
+BUYOUT = Mandate(strategies=["buyout"])
+HISTORY = {"manager": "Advent International"}
 
 
 def _usage(i: int, o: int) -> SimpleNamespace:
@@ -58,6 +76,11 @@ def conn(tmp_path):
     w = sqlite3.connect(path)
     create_schema(w)
     insert_position(w, make_position(fund_name="Advent International GPE X"), [])
+    insert_position(w, make_position(fund_name="Advent International GPE X", as_of=Q1,
+                                     nav_musd=200.0, source_file="operf_pe_2026Q1.pdf"), [])
+    for as_of in ("2026-03-31", "2026-06-30"):
+        insert_allocation(w, {"as_of": as_of, "actual_pct": 23.1, "target_pct": 20.0,
+                              "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
     insert_fund_profile(
         w,
         FundProfile(fund_key="advent international gpe x", manager="Advent International",
@@ -82,56 +105,90 @@ def _tool_results(create_call: dict) -> list[dict]:
     return create_call["messages"][-1]["content"]
 
 
-def test_tool_call_then_final_answer(conn):
-    client = FakeClient(Mandate(strategies=["buyout"]), [
-        _response([_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})],
-                  "tool_use"),
+def test_code_ranks_then_the_model_comments(conn):
+    client = FakeClient(BUYOUT, [
+        _response([_tool_use("get_manager_history", HISTORY)], "tool_use"),
         _response([_text("One match: Advent International GPE X.")], "end_turn"),
     ])
     run = _run(client, conn)
 
     assert (run.status, run.answer) == ("ok", "One match: Advent International GPE X.")
     assert run.n_model_calls == 2
-    [step] = run.steps
-    assert step.name == "search_positions"
-    assert step.error is None
-    assert step.output["total"] == 1
-    first_user = client.create_calls[0]["messages"][0]["content"]
-    assert "2026-06-30" in first_user
+    ranking, history = run.steps
+    assert (ranking.name, ranking.error) == ("score_positions", None)
+    assert ranking.input == {"mandate": BUYOUT.model_dump(), "as_of": "2026-06-30", "top_n": 10}
+    assert ranking.output["total_candidates"] == 1
+    assert history.name == "get_manager_history"
+
+    # The model gets the ranking in its first message, and a single tool.
+    call = client.create_calls[0]
+    assert json.dumps(ranking.output) in call["messages"][0]["content"]
+    assert [t["name"] for t in call["tools"]] == ["get_manager_history"]
+    assert call["system"] == load_prompt(Path("prompts/agent_v4.md"))
     [result] = _tool_results(client.create_calls[1])
     assert result["tool_use_id"] == "t1"
     assert "is_error" not in result
-    assert json.loads(result["content"])["total"] == 1
+    assert json.loads(result["content"]) == history.output
 
 
-def test_tool_error_is_returned_as_is_error_then_final_answer(conn):
-    client = FakeClient(Mandate(strategies=["buyout"]), [
-        _response([_tool_use("get_source_page", {"source_file": "x.pdf", "page_number": 1})],
-                  "tool_use"),
-        _response([_text("The page could not be found.")], "end_turn"),
+def test_ranking_uses_the_report_date_of_the_run(conn):
+    run = _run(FakeClient(BUYOUT, [_response([_text("Done.")], "end_turn")]), conn, as_of=Q1)
+    [ranking] = run.steps
+    assert ranking.input["as_of"] == ranking.output["as_of"] == "2026-03-31"
+    assert ranking.output["funds"][0]["nav_musd"] == 200.0  # not the latest report
+
+
+def test_ranking_error_ends_the_run_before_any_model_call(conn):
+    # No allocation on or before this date: score_positions raises.
+    client = FakeClient(BUYOUT, [])
+    run = _run(client, conn, as_of=date(2025, 12, 31))
+    assert run.status == "error"
+    assert "no allocation row" in run.error
+    assert run.steps[0].error == run.error
+    assert client.create_calls == []
+    assert (run.input_tokens, run.output_tokens) == (100, 10)  # the parse still counts
+
+
+def test_table_and_export_read_the_ranking_step(conn):
+    run = _run(FakeClient(BUYOUT, [_response([_text("Done.")], "end_turn")]), conn)
+    [row] = ranked_table(run)
+    assert (row["rank"], row["fund_key"]) == (1, "advent international gpe x")
+    saved = {"advent international gpe x": {"decision": "shortlist", "note": "call"}}
+    assert "| 1 | Advent International GPE X | Advent International |" in export_markdown(run, saved)
+
+
+@pytest.mark.parametrize(("tool", "tool_input", "message"), [
+    ("get_manager_history", {"manager": ""}, "ValidationError"),
+    ("score_positions", {"mandate": {}}, "unknown tool"),  # the model cannot rank
+])
+def test_tool_error_is_returned_as_is_error_then_final_answer(conn, tool, tool_input, message):
+    client = FakeClient(BUYOUT, [
+        _response([_tool_use(tool, tool_input)], "tool_use"),
+        _response([_text("Done.")], "end_turn"),
     ])
     run = _run(client, conn)
 
     assert run.status == "ok"
-    assert "not found" in run.steps[0].error
+    assert message in run.steps[1].error
     [result] = _tool_results(client.create_calls[1])
     assert result["is_error"] is True
-    assert "not found" in result["content"]
+    assert message in result["content"]
+    assert len(ranked_table(run)) == 1  # the ranking of the code still stands
 
 
 def test_max_steps_reached(conn):
-    tool_call = [_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})]
-    client = FakeClient(Mandate(strategies=["buyout"]), [_response(tool_call, "tool_use") for _ in range(3)])
+    tool_call = [_tool_use("get_manager_history", HISTORY)]
+    client = FakeClient(BUYOUT, [_response(tool_call, "tool_use") for _ in range(3)])
     run = _run(client, conn, max_steps=3)
 
     assert run.status == "max_steps"
     assert run.n_model_calls == 3
-    assert len(run.steps) == 2  # tools of the last call are not run
+    assert len(run.steps) == 3  # ranking + 2: tools of the last call are not run
 
 
 def test_tokens_and_cost_summed_over_parse_and_calls(conn):
     client = FakeClient(Mandate(strategies=["buyout"]), [
-        _response([_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})], "tool_use", (200, 20)),
+        _response([_tool_use("get_manager_history", HISTORY)], "tool_use", (200, 20)),
         _response([_text("Done.")], "end_turn", (300, 30)),
     ], parse_usage=(100, 10))
     run = _run(client, conn)
@@ -140,17 +197,15 @@ def test_tokens_and_cost_summed_over_parse_and_calls(conn):
     assert run.cost_usd == pytest.approx((600 * 3.0 + 60 * 15.0) / 1_000_000)
 
 
-def test_no_match_mandate_ends_ok(conn):
-    client = FakeClient(Mandate(strategies=["venture"]), [
-        _response([_tool_use("search_positions", {"mandate": {"strategies": ["venture"]}})],
-                  "tool_use"),
-        _response([_text("No fund matches this mandate.")], "end_turn"),
-    ])
+def test_no_matching_candidate_ends_ok_without_a_model_call(conn):
+    client = FakeClient(Mandate(strategies=["venture"]), [])
     run = _run(client, conn)
 
     assert run.status == "ok"
-    assert run.steps[0].output["total"] == 0
-    assert run.answer == "No fund matches this mandate."
+    assert run.answer == NO_CANDIDATE_ANSWER
+    assert run.steps[0].output["total_candidates"] == 0
+    assert (client.create_calls, run.n_model_calls) == ([], 0)
+    assert run.cost_usd == pytest.approx(450 / 1_000_000)  # parsing only
 
 
 def test_api_error_gives_status_error(conn):
@@ -164,7 +219,6 @@ def test_api_error_gives_status_error(conn):
 
 def test_runs_are_saved_including_failed_ones(conn, tmp_path):
     ok = _run(FakeClient(Mandate(strategies=["buyout"]), [
-        _response([_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})], "tool_use"),
         _response([_text("Done.")], "end_turn"),
     ]), conn)
     failed = _run(FakeClient(Mandate(strategies=["buyout"]), [
@@ -178,8 +232,10 @@ def test_runs_are_saved_including_failed_ones(conn, tmp_path):
     rows = dict(runs_conn.execute("SELECT run_id, status FROM runs").fetchall())
     assert rows == {ok.run_id: "ok", failed.run_id: "error"}
     steps = runs_conn.execute("SELECT run_id, name, output FROM run_steps").fetchall()
-    assert [(r[0], r[1]) for r in steps] == [(ok.run_id, "search_positions")]
-    assert json.loads(steps[0][2])["total"] == 1
+    assert {(r[0], r[1]) for r in steps} == {
+        (ok.run_id, "score_positions"), (failed.run_id, "score_positions")
+    }
+    assert json.loads(steps[0][2])["total_candidates"] == 1
 
 
 def test_runs_db_refuses_operf_db(tmp_path):
@@ -239,70 +295,3 @@ def test_no_criteria_stops_before_the_tool_loop(conn):
     # Parsing cost is still recorded: (100 * 3 + 10 * 15) / 1e6.
     assert (run.input_tokens, run.output_tokens) == (100, 10)
     assert run.cost_usd == pytest.approx(450 / 1_000_000)
-
-
-PARSED = Mandate(strategies=["buyout", "growth"], vintage_min=2015,
-                 unsupported_criteria=["no healthcare"])
-
-
-def _call_with(conn, tool: str, mandate: dict):
-    """Run one tool call for PARSED; returns (step, tool_result sent to the model)."""
-    client = FakeClient(PARSED, [
-        _response([_tool_use(tool, {"mandate": mandate})], "tool_use"),
-        _response([_text("Done.")], "end_turn"),
-    ])
-    run = _run(client, conn)
-    assert run.status == "ok"  # the loop goes on after the error
-    [step] = run.steps
-    [result] = _tool_results(client.create_calls[1])
-    return step, result
-
-
-@pytest.mark.parametrize("tool", ["search_positions", "score_positions"])
-@pytest.mark.parametrize("changed", [
-    {},  # every filter dropped
-    {"strategies": ["buyout", "growth"]},  # vintage dropped
-    {"strategies": ["buyout"], "vintage_min": 2015},  # narrowed
-    {"strategies": ["buyout", "growth"], "vintage_min": 2010},  # widened
-    {"strategies": ["buyout", "growth"], "vintage_min": 2015, "regions": ["asia"]},  # added
-])
-def test_changed_mandate_is_rejected_without_running_the_tool(conn, monkeypatch, tool, changed):
-    monkeypatch.setattr("src.agent.run_tool", lambda *args: pytest.fail("the tool was run"))
-    step, result = _call_with(conn, tool, changed)
-    assert result["is_error"] is True
-    assert "The mandate must not be changed: use the parsed criteria as given." in result["content"]
-    assert step.error == result["content"]
-    assert step.output is None
-
-
-@pytest.mark.parametrize("same", [
-    PARSED.model_dump(),
-    # List order, omitted nulls and the unsupported criteria do not change the filters.
-    {"strategies": ["growth", "buyout"], "vintage_min": 2015},
-])
-def test_unchanged_mandate_runs_the_tool(conn, monkeypatch, same):
-    monkeypatch.setattr("src.agent.run_tool", lambda *args: {"ran": True})
-    step, result = _call_with(conn, "score_positions", same)
-    assert step.error is None and "is_error" not in result
-    assert step.output == {"ran": True}
-
-
-@pytest.mark.parametrize("tool", ["search_positions", "score_positions"])
-def test_run_as_of_wins(conn, monkeypatch, tool):
-    """The run is at Q1, not the latest report: another date is rejected, a missing one filled."""
-    ran = []
-    monkeypatch.setattr("src.agent.run_tool", lambda conn, name, args: ran.append(args["as_of"]))
-    mandate = {"strategies": ["buyout"]}
-    calls = [{"mandate": mandate, "as_of": "2026-06-30"}, {"mandate": mandate},
-             {"mandate": mandate, "as_of": "2026-03-31"}]
-    client = FakeClient(Mandate(**mandate), [
-        *(_response([_tool_use(tool, call)], "tool_use") for call in calls),
-        _response([_text("Done.")], "end_turn"),
-    ])
-    run = _run(client, conn, as_of=date(2026, 3, 31))
-
-    [rejected] = _tool_results(client.create_calls[1])
-    assert rejected["is_error"] is True
-    assert "The report date must not be changed: use as_of 2026-03-31." in rejected["content"]
-    assert [s.error is None for s in run.steps] == [False, True, True]
-    assert ran == ["2026-03-31", "2026-03-31"]

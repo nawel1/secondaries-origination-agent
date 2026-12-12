@@ -1,8 +1,9 @@
-"""Agent loop: parse the mandate, then let Claude call the read-only tools."""
+"""Agent run: parse the mandate, rank the candidates in code, then let Claude comment."""
 
 import json
 import sqlite3
 import time
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -14,11 +15,18 @@ from pydantic import BaseModel, Field
 from src.db import latest_report_date
 from src.extract import DEFAULT_MODEL, load_prompt
 from src.schemas import Mandate
-from src.tools import TOOLS, PositionFilter, run_tool
+from src.scoring import MIN_NAV_MUSD
+from src.tools import (
+    MANAGER_HISTORY_TOOL,
+    ManagerHistoryInput,
+    get_manager_history,
+    score_positions,
+)
 
 MANDATE_PROMPT_PATH = Path("prompts/mandate_v2.md")
-AGENT_PROMPT_PATH = Path("prompts/agent_v2.md")
+AGENT_PROMPT_PATH = Path("prompts/agent_v4.md")
 MAX_TOKENS = 4096
+TOP_N = 10  # funds returned by the ranking
 
 # USD per million tokens: (input, output). Fill in from https://www.anthropic.com/pricing
 PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
@@ -30,13 +38,14 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
 NON_FILTER_FIELDS = frozenset({"unsupported_criteria"})
 FILTER_FIELDS = tuple(f for f in Mandate.model_fields if f not in NON_FILTER_FIELDS)
 
-# Tools that must be called with the parsed mandate and the run's report date.
-MANDATE_TOOLS = frozenset({"search_positions", "score_positions"})
-MANDATE_CHANGED = "The mandate must not be changed: use the parsed criteria as given."
-AS_OF_CHANGED = "The report date must not be changed: use as_of {as_of}."
+NO_CANDIDATE_ANSWER = (
+    f"No matching candidate: no unsold position with a NAV of at least ${MIN_NAV_MUSD:g}M "
+    "meets the criteria applied."
+)
+
 
 class AgentStep(BaseModel):
-    """One tool call made by the model."""
+    """One recorded call: the ranking made by the code, or a tool call made by the model."""
 
     name: str
     input: dict
@@ -93,12 +102,13 @@ def no_criteria_answer(mandate: Mandate) -> str:
     )
 
 
-def first_message(mandate: Mandate, as_of: date) -> str:
+def first_message(mandate: Mandate, as_of: date, ranking: dict) -> str:
     unsupported = "\n".join(f"- {c}" for c in mandate.unsupported_criteria) or "none"
     return (
         f"Report date (as_of): {as_of.isoformat()}\n\n"
         f"Mandate:\n{mandate.model_dump_json(indent=2)}\n\n"
-        f"Unsupported criteria:\n{unsupported}"
+        f"Unsupported criteria:\n{unsupported}\n\n"
+        f"Ranking:\n{json.dumps(ranking)}"
     )
 
 
@@ -106,40 +116,37 @@ def _text(content: list) -> str:
     return "\n".join(b.text for b in content if b.type == "text").strip()
 
 
-def _checked_input(block: Any, mandate: Mandate, as_of: date) -> dict:
-    """Tool input to run. A search or ranking call must use the parsed filters (list order
-    ignored) and the run's as_of, which is filled in if the model left it out."""
-    if block.name not in MANDATE_TOOLS:
-        return block.input
-    called = PositionFilter.model_validate(block.input)
-    for field in FILTER_FIELDS:
-        given, parsed = getattr(called.mandate, field), getattr(mandate, field)
-        if isinstance(parsed, list):
-            given, parsed = set(given), set(parsed)
-        if given != parsed:
-            raise ValueError(MANDATE_CHANGED)
-    if called.as_of not in (None, as_of):
-        raise ValueError(AS_OF_CHANGED.format(as_of=as_of))
-    return {**block.input, "as_of": as_of.isoformat()}
-
-
-def _call_tool(
-    conn: sqlite3.Connection, block: Any, mandate: Mandate, as_of: date
-) -> tuple[AgentStep, dict]:
-    """Run one tool_use block; errors become an is_error tool_result."""
+def _record(name: str, tool_input: dict, call: Callable[[], Any]) -> AgentStep:
+    """Run one call; an error is recorded in the step, never raised."""
     start = time.perf_counter()
+    output = error = None
     try:
-        output = run_tool(conn, block.name, _checked_input(block, mandate, as_of))
-        step = AgentStep(name=block.name, input=block.input, output=output,
-                         duration_s=time.perf_counter() - start)
-        result = {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(output)}
-    except Exception as e:  # noqa: BLE001 - the loop never crashes on a tool
+        output = call()
+    except Exception as e:  # noqa: BLE001 - the run never crashes on a tool
         error = f"{type(e).__name__}: {e}"
-        step = AgentStep(name=block.name, input=block.input, error=error,
-                         duration_s=time.perf_counter() - start)
-        result = {"type": "tool_result", "tool_use_id": block.id, "content": error,
-                  "is_error": True}
-    return step, result
+    return AgentStep(name=name, input=tool_input, output=output, error=error,
+                     duration_s=time.perf_counter() - start)
+
+
+def _rank(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> AgentStep:
+    """Rank the candidates with the parsed mandate and the run's report date."""
+    tool_input = {"mandate": mandate.model_dump(), "as_of": as_of.isoformat(), "top_n": TOP_N}
+    return _record("score_positions", tool_input,
+                   lambda: score_positions(conn, mandate, as_of, TOP_N))
+
+
+def _manager_history(conn: sqlite3.Connection, block: Any) -> dict:
+    if block.name != MANAGER_HISTORY_TOOL["name"]:
+        raise ValueError(f"unknown tool: {block.name!r}")
+    return get_manager_history(conn, ManagerHistoryInput.model_validate(block.input).manager)
+
+
+def _tool_result(block: Any, step: AgentStep) -> dict:
+    """tool_result block sent back to the model."""
+    result = {"type": "tool_result", "tool_use_id": block.id}
+    if step.error:
+        return {**result, "content": step.error, "is_error": True}
+    return {**result, "content": json.dumps(step.output)}
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int,
@@ -178,14 +185,22 @@ def run_agent(
             run.answer = no_criteria_answer(run.mandate)
             return _finish(run, model, prices, start)
         run.as_of = as_of or latest_report_date(conn)
+        ranking = _rank(conn, run.mandate, run.as_of)
+        run.steps.append(ranking)
+        if ranking.error:
+            run.status, run.error = "error", ranking.error
+            return _finish(run, model, prices, start)
+        if not ranking.output["total_candidates"]:
+            run.answer = NO_CANDIDATE_ANSWER
+            return _finish(run, model, prices, start)
         system = load_prompt(AGENT_PROMPT_PATH)
         messages: list[dict] = [
-            {"role": "user", "content": first_message(run.mandate, run.as_of)}
+            {"role": "user", "content": first_message(run.mandate, run.as_of, ranking.output)}
         ]
         while True:
             response = client.messages.create(
-                model=model, max_tokens=MAX_TOKENS, system=system, tools=TOOLS,
-                messages=messages,
+                model=model, max_tokens=MAX_TOKENS, system=system,
+                tools=[MANAGER_HISTORY_TOOL], messages=messages,
             )
             run.n_model_calls += 1
             add_usage(response.usage)
@@ -200,9 +215,10 @@ def run_agent(
             results = []
             for block in response.content:
                 if block.type == "tool_use":
-                    step, result = _call_tool(conn, block, run.mandate, run.as_of)
+                    step = _record(block.name, block.input,
+                                   lambda block=block: _manager_history(conn, block))
                     run.steps.append(step)
-                    results.append(result)
+                    results.append(_tool_result(block, step))
             messages.append({"role": "user", "content": results})
     except (APIError, ValueError) as e:
         run.status = "error"

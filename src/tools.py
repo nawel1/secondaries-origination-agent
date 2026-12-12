@@ -1,15 +1,14 @@
-"""Read-only tools for the agent. SQL values always go through "?" placeholders."""
+"""Read-only queries behind the agent: ranking and manager history. SQL values always go through "?" placeholders."""
 
 import json
 import sqlite3
 from datetime import date
 
 from pydantic import BaseModel, Field
-from pydantic_core import to_jsonable_python
 
 from src.db import latest_report_date, read_scoring_inputs
 from src.schemas import Mandate
-from src.scoring import is_candidate, score_funds
+from src.scoring import score_funds
 
 
 def _in(column: str, values: list) -> str:
@@ -17,40 +16,10 @@ def _in(column: str, values: list) -> str:
     return f"{column} IN ({', '.join('?' for _ in values)})"
 
 
-# Input models
-
-
-class PositionFilter(BaseModel):
-    """Filters shared by search_positions and score_positions."""
-
-    mandate: Mandate = Field(description="Buyer criteria. Empty lists and nulls mean no filter.")
-    as_of: date | None = Field(None, description="Report date (YYYY-MM-DD). Default: latest report.")
-
-
-class SearchPositionsInput(PositionFilter):
-    limit: int = Field(50, ge=1, le=200, description="Maximum number of positions returned.")
-
-
-class ScorePositionsInput(PositionFilter):
-    top_n: int = Field(10, ge=1, le=50, description="Number of best-scored funds returned.")
-
-
-class ManagerHistoryInput(BaseModel):
-    manager: str = Field(min_length=1, description="Manager name, e.g. 'Advent International'.")
-
-
-class SourcePageInput(BaseModel):
-    source_file: str = Field(min_length=1, description="Source PDF file name, e.g. 'operf_pe_2026Q2.pdf'.")
-    page_number: int = Field(ge=1, description="Page number in the PDF, starting at 1.")
-
-
-# Tools
-
-
 def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> list[dict]:
     """All positions of one report matching the mandate, largest NAV first.
 
-    Includes sold and small positions: callers apply is_candidate.
+    Includes sold and small positions: score_funds keeps only the candidates.
     """
     where = ["p.as_of = ?"]
     params: list = [as_of.isoformat()]
@@ -103,21 +72,6 @@ def _public_position(row: dict) -> dict:
         else None
     )
     return position
-
-
-def search_positions(
-    conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, limit: int = 50
-) -> dict:
-    """Candidate positions (scoring.is_candidate) of one report matching the mandate,
-    largest NAV first."""
-    as_of = as_of or latest_report_date(conn)
-    rows = [r for r in _matching_rows(conn, mandate, as_of) if is_candidate(r)]
-    return {
-        "as_of": as_of.isoformat(),
-        "total": len(rows),
-        "truncated": len(rows) > limit,
-        "positions": [_public_position(r) for r in rows[:limit]],
-    }
 
 
 def score_positions(
@@ -173,61 +127,18 @@ def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
     return {"manager": manager, "funds": [dict(r) for r in rows], "similar_managers": similar}
 
 
-def get_source_page(conn: sqlite3.Connection, source_file: str, page_number: int) -> dict:
-    """Raw text of one report page."""
-    row = conn.execute(
-        "SELECT source_file, page_number, as_of, text FROM source_pages "
-        "WHERE source_file = ? AND page_number = ?",
-        (source_file, page_number),
-    ).fetchone()
-    if row is None:
-        raise ValueError(f"page not found: {source_file} p.{page_number}")
-    return dict(row)
+class ManagerHistoryInput(BaseModel):
+    manager: str = Field(min_length=1, description="Manager name, e.g. 'Advent International'.")
 
 
-# Registry
-
-_TOOLS = {
-    "search_positions": (
-        SearchPositionsInput,
-        search_positions,
-        ("Find candidate positions (NAV >= 1 $M, not sold) in one OPERF report that match a "
-        "buyer mandate. Returns amounts in $M, a TVPI computed from the amounts, and the "
-        "source file and page of each row."),
-    ),
-    "score_positions": (
-        ScorePositionsInput,
-        score_positions,
-        ("Rank every candidate position (NAV >= 1 $M, not sold) that matches a buyer mandate by "
-        "rule-based sale score (0 to 1, higher means more likely to be sold) and return the best "
-        "top_n, with signals, reasons, fund details, and source file and page. total_matched "
-        "counts the positions matching the mandate, total_candidates those that were ranked."),
-    ),
-    "get_manager_history": (
-        ManagerHistoryInput,
-        get_manager_history,
-        ("All funds of one manager in the OPERF portfolio, by vintage, with latest NAV, "
+# The only tool given to the model.
+MANAGER_HISTORY_TOOL = {
+    "name": "get_manager_history",
+    "description": (
+        "All funds of one manager in the OPERF portfolio, by vintage, with latest NAV, "
         "the source file and page of that latest row, and the first quarter a fund was "
         "reported sold. If no fund matches, funds is empty and "
-        "similar_managers suggests close manager names."),
+        "similar_managers suggests close manager names."
     ),
-    "get_source_page": (
-        SourcePageInput,
-        get_source_page,
-        "Raw text of one page of a source report, to quote or check a figure.",
-    ),
+    "input_schema": ManagerHistoryInput.model_json_schema(),
 }
-
-TOOLS = [
-    {"name": name, "description": description, "input_schema": model.model_json_schema()}
-    for name, (model, _, description) in _TOOLS.items()
-]
-
-
-def run_tool(conn: sqlite3.Connection, name: str, tool_input: dict) -> object:
-    """Validate tool_input, run the tool, return a JSON-serializable result."""
-    if name not in _TOOLS:
-        raise ValueError(f"unknown tool: {name!r}")
-    model, function, _ = _TOOLS[name]
-    args = model.model_validate(tool_input)
-    return to_jsonable_python(function(conn, **dict(args)))
