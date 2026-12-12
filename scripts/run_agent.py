@@ -11,6 +11,7 @@ from pathlib import Path
 from src.agent import run_agent
 from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
+from src.report import ranking_markdown
 from src.runs import init_runs_db, save_run
 
 DB_PATH = Path("data/operf.db")
@@ -35,6 +36,8 @@ def main() -> None:
 
     print(f"status: {run.status}" + (f" ({run.error})" if run.error else ""))
     print(f"\n{run.answer}\n")
+    if ranking := ranking_markdown(run):
+        print(f"{ranking}\n")
     cost = "n/a (no price)" if run.cost_usd is None else f"${run.cost_usd:.4f}"
     print(
         f"run {run.run_id} | as_of {run.as_of} | {run.model} | {run.n_model_calls} model calls, "

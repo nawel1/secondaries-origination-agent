@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from pydantic_core import to_jsonable_python
 
 from src.db import latest_report_date, read_scoring_inputs
-from src.schemas import FundScore, Mandate
+from src.schemas import Mandate
 from src.scoring import is_candidate, score_funds
 
 
@@ -20,15 +20,19 @@ def _in(column: str, values: list) -> str:
 # Input models
 
 
-class SearchPositionsInput(BaseModel):
+class PositionFilter(BaseModel):
+    """Filters shared by search_positions and score_positions."""
+
     mandate: Mandate = Field(description="Buyer criteria. Empty lists and nulls mean no filter.")
     as_of: date | None = Field(None, description="Report date (YYYY-MM-DD). Default: latest report.")
+
+
+class SearchPositionsInput(PositionFilter):
     limit: int = Field(50, ge=1, le=200, description="Maximum number of positions returned.")
 
 
-class ScorePositionsInput(BaseModel):
-    fund_keys: list[str] = Field(min_length=1, description="fund_key values from search_positions.")
-    as_of: date | None = Field(None, description="Report date (YYYY-MM-DD). Default: latest report.")
+class ScorePositionsInput(PositionFilter):
+    top_n: int = Field(10, ge=1, le=50, description="Number of best-scored funds returned.")
 
 
 class ManagerHistoryInput(BaseModel):
@@ -43,12 +47,11 @@ class SourcePageInput(BaseModel):
 # Tools
 
 
-def search_positions(
-    conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, limit: int = 50
-) -> dict:
-    """Candidate positions (scoring.is_candidate) of one report matching the mandate,
-    largest NAV first."""
-    as_of = as_of or latest_report_date(conn)
+def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> list[dict]:
+    """All positions of one report matching the mandate, largest NAV first.
+
+    Includes sold and small positions: callers apply is_candidate.
+    """
     where = ["p.as_of = ?"]
     params: list = [as_of.isoformat()]
     # Age as in the score: as_of.year - vintage.
@@ -84,56 +87,72 @@ def search_positions(
         "ORDER BY p.nav_musd DESC, p.fund_key",
         params,
     ).fetchall()
-    rows = [dict(r) for r in rows if is_candidate(r)]
+    return [dict(r) for r in rows]
 
-    positions = []
-    for position in rows[:limit]:
-        del position["sold_secondary"]
-        if position["is_evergreen"] is not None:
-            position["is_evergreen"] = bool(position["is_evergreen"])
-        position["corrected_fields"] = json.loads(position["corrected_fields"] or "[]")
-        contributed = position["contributed_musd"]
-        position["tvpi_computed"] = (
-            round((position["distributed_musd"] + position["nav_musd"]) / contributed, 2)
-            if contributed
-            else None
-        )
-        positions.append(position)
+
+def _public_position(row: dict) -> dict:
+    """A matching row as returned to the agent, with its computed TVPI."""
+    position = {k: v for k, v in row.items() if k != "sold_secondary"}
+    if position["is_evergreen"] is not None:
+        position["is_evergreen"] = bool(position["is_evergreen"])
+    position["corrected_fields"] = json.loads(position["corrected_fields"] or "[]")
+    contributed = position["contributed_musd"]
+    position["tvpi_computed"] = (
+        round((position["distributed_musd"] + position["nav_musd"]) / contributed, 2)
+        if contributed
+        else None
+    )
+    return position
+
+
+def search_positions(
+    conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, limit: int = 50
+) -> dict:
+    """Candidate positions (scoring.is_candidate) of one report matching the mandate,
+    largest NAV first."""
+    as_of = as_of or latest_report_date(conn)
+    rows = [r for r in _matching_rows(conn, mandate, as_of) if is_candidate(r)]
     return {
         "as_of": as_of.isoformat(),
         "total": len(rows),
         "truncated": len(rows) > limit,
-        "positions": positions,
+        "positions": [_public_position(r) for r in rows[:limit]],
     }
 
 
 def score_positions(
-    conn: sqlite3.Connection, fund_keys: list[str], as_of: date | None = None
-) -> list[FundScore]:
-    """Sale scores of the requested candidate funds, best first."""
+    conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, top_n: int = 10
+) -> dict:
+    """Rank every candidate matching the mandate by sale score; return the best top_n."""
     as_of = as_of or latest_report_date(conn)
-    scores = score_funds(as_of, *read_scoring_inputs(conn, as_of))
-    by_key = {s.fund_key: s for s in scores}
-    missing = sorted(set(fund_keys) - set(by_key))
-    if missing:
-        raise ValueError(f"not candidates at {as_of}: {missing}")
-    wanted = set(fund_keys)
-    return [s for s in scores if s.fund_key in wanted]
+    matched = {r["fund_key"]: r for r in _matching_rows(conn, mandate, as_of)}
+    # Score the whole report: a successor fund may lie outside the mandate filters.
+    scores = [s for s in score_funds(as_of, *read_scoring_inputs(conn, as_of))
+              if s.fund_key in matched]
+    return {
+        "as_of": as_of.isoformat(),
+        "total_matched": len(matched),
+        "total_candidates": len(scores),
+        "funds": [{**s.model_dump(), **_public_position(matched[s.fund_key])}
+                  for s in scores[:top_n]],
+    }
 
 
 def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
     """All funds of a manager (case-insensitive), oldest vintage first.
 
+    source_file and source_page locate the latest row of each fund (latest_nav_musd).
     If none match, similar_managers lists up to 5 managers whose name contains the
     first word of the requested name.
     """
     manager = manager.strip()
     rows = conn.execute(
         "SELECT fl.fund_key, fl.fund_name, fp.series, fp.series_number, fl.vintage, "
-        "(SELECT p.nav_musd FROM positions p WHERE p.fund_key = fl.fund_key "
-        " AND p.as_of = fl.latest_as_of ORDER BY p.id LIMIT 1) AS latest_nav_musd, "
-        "fl.latest_as_of, fl.first_sold_as_of "
+        "p.nav_musd AS latest_nav_musd, fl.latest_as_of, fl.first_sold_as_of, "
+        "p.source_file, p.source_page "
         "FROM fund_profiles fp JOIN fund_latest fl ON fl.fund_key = fp.fund_key "
+        "JOIN positions p ON p.id = (SELECT id FROM positions WHERE fund_key = fl.fund_key "
+        " AND as_of = fl.latest_as_of ORDER BY id LIMIT 1) "
         "WHERE fp.manager = ? COLLATE NOCASE "
         "ORDER BY fl.vintage, fl.fund_key",
         (manager,),
@@ -179,14 +198,17 @@ _TOOLS = {
     "score_positions": (
         ScorePositionsInput,
         score_positions,
-        ("Rule-based sale score (0 to 1) of candidate funds, with its signals and reasons. "
-        "Higher means more likely to be sold."),
+        ("Rank every candidate position (NAV >= 1 $M, not sold) that matches a buyer mandate by "
+        "rule-based sale score (0 to 1, higher means more likely to be sold) and return the best "
+        "top_n, with signals, reasons, fund details, and source file and page. total_matched "
+        "counts the positions matching the mandate, total_candidates those that were ranked."),
     ),
     "get_manager_history": (
         ManagerHistoryInput,
         get_manager_history,
-        ("All funds of one manager in the OPERF portfolio, by vintage, with latest NAV and "
-        "the first quarter a fund was reported sold. If no fund matches, funds is empty and "
+        ("All funds of one manager in the OPERF portfolio, by vintage, with latest NAV, "
+        "the source file and page of that latest row, and the first quarter a fund was "
+        "reported sold. If no fund matches, funds is empty and "
         "similar_managers suggests close manager names."),
     ),
     "get_source_page": (

@@ -117,18 +117,106 @@ def test_search_positions_limit_and_truncated(conn):
     assert (result["total"], result["truncated"]) == (4, True)
 
 
-def test_score_positions_returns_requested_funds_sorted(conn):
-    scores = score_positions(conn, ["advent international gpe x", "advent international gpe viii"])
-    assert [s.fund_key for s in scores] == [
-        "advent international gpe viii", "advent international gpe x"
-    ]
-    # GPE VIII has a later fund of its series (GPE X) in the report
-    assert scores[0].non_reup_signal == 0.0
+def _ranked(result: dict) -> list[str]:
+    return [f["fund_key"] for f in result["funds"]]
 
 
-def test_score_positions_non_candidate_raises(conn):
-    with pytest.raises(ValueError, match="sold fund"):
-        score_positions(conn, ["sold fund"])
+def test_score_positions_ranks_candidates_with_details(conn):
+    result = score_positions(conn, Mandate(strategies=["buyout"]))
+    # Sold Fund, Tiny Fund and Orchid Asia VI match the filters but are not candidates.
+    assert (result["as_of"], result["total_matched"], result["total_candidates"]) == (
+        "2026-06-30", 5, 2
+    )
+    assert _ranked(result) == ["advent international gpe viii", "advent international gpe x"]
+    top = result["funds"][0]
+    assert top["manager"] == "Advent International"
+    assert top["tvpi_computed"] == round((2.1 + 300.0) / 139.6, 2)
+    assert (top["source_file"], top["source_page"]) == (Q2_FILE, 1)
+    assert top["reasons"][0] == "10 years old"
+
+
+def test_score_positions_no_match(conn):
+    result = score_positions(conn, Mandate(vehicle_types=["secondaries"]))
+    assert (result["total_matched"], result["total_candidates"], result["funds"]) == (0, 0, [])
+
+
+def test_score_positions_successor_outside_the_filters_still_counts(conn):
+    # vintage_max excludes GPE X (2022), the successor of GPE VIII.
+    [fund] = score_positions(conn, Mandate(strategies=["buyout"], vintage_max=2018))["funds"]
+    assert fund["fund_key"] == "advent international gpe viii"
+    assert fund["non_reup_signal"] == 0.0
+
+
+def test_score_positions_top_n_bounds(conn):
+    everything = _ranked(run_tool(conn, "score_positions", {"mandate": {}}))
+    assert len(everything) == 4  # fewer candidates than the default top_n
+    result = run_tool(conn, "score_positions", {"mandate": {}, "top_n": 1})
+    assert _ranked(result) == everything[:1]
+    assert result["total_candidates"] == 4  # totals do not depend on top_n
+    for top_n in (0, 51):
+        with pytest.raises(ValidationError):
+            run_tool(conn, "score_positions", {"mandate": {}, "top_n": top_n})
+
+
+@pytest.fixture
+def big_conn(tmp_path):
+    """60 recent funds with a larger NAV than the only old fund, plus a tie on score."""
+    path = tmp_path / "big.db"
+    w = sqlite3.connect(path)
+    create_schema(w)
+    funds = [(f"Recent {i:02d}", 2024, 100.0 + i) for i in range(60)]
+    funds += [("Old Fund", 2010, 2.0), ("Tie B", 2018, 50.0), ("Tie A", 2018, 50.0),
+              ("Tie C", 2018, 60.0)]
+    for name, vintage, nav in funds:
+        insert_position(w, make_position(fund_name=name, vintage=vintage, nav_musd=nav), [])
+        insert_fund_profile(
+            w,
+            FundProfile(fund_key=name.lower(), manager=f"{name} Manager", series=name,
+                        strategy="buyout", vehicle_type="direct", region="global",
+                        is_evergreen=False, confidence="high"),
+            [],
+        )
+    insert_allocation(w, {"as_of": "2026-06-30", "actual_pct": 23.1, "target_pct": 20.0,
+                          "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
+    w.commit()
+    w.close()
+    ro = connect_readonly(path)
+    yield ro
+    ro.close()
+
+
+def test_best_fund_beyond_the_search_limit_is_ranked_first(big_conn):
+    mandate = Mandate(strategies=["buyout"])
+    search = search_positions(big_conn, mandate)
+    assert search["truncated"] and "old fund" not in _keys(search)
+
+    result = score_positions(big_conn, mandate)
+    assert result["total_candidates"] == search["total"] == 64
+    assert len(result["funds"]) == 10
+    top = result["funds"][0]
+    assert (top["fund_key"], top["manager"], top["source_page"]) == (
+        "old fund", "Old Fund Manager", 1
+    )
+
+
+def test_score_ties_sorted_by_nav_then_fund_key(big_conn):
+    funds = score_positions(big_conn, Mandate(), top_n=4)["funds"]
+    assert [f["fund_key"] for f in funds] == ["old fund", "tie c", "tie a", "tie b"]
+    assert len({f["score"] for f in funds[1:]}) == 1
+
+
+@pytest.mark.parametrize("mandate", [
+    Mandate(),
+    Mandate(strategies=["buyout", "venture"], vintage_min=2014, nav_max_musd=260),
+    Mandate(regions=["europe"]),
+    Mandate(age_min_years=10, age_max_years=12),
+    Mandate(nav_min_musd=0.1, vintage_max=2015),
+    Mandate(vehicle_types=["secondaries"]),
+])
+def test_search_and_score_use_the_same_set(conn, mandate):
+    search, score = search_positions(conn, mandate), score_positions(conn, mandate, top_n=50)
+    assert set(_keys(search)) == set(_ranked(score))
+    assert search["total"] == score["total_candidates"]
 
 
 def test_get_manager_history_case_insensitive(conn):
@@ -140,6 +228,7 @@ def test_get_manager_history_case_insensitive(conn):
     ]
     assert history[1]["latest_nav_musd"] == 246.5  # Q2, not Q1
     assert history[1]["latest_as_of"] == "2026-06-30"
+    assert (history[1]["source_file"], history[1]["source_page"]) == (Q2_FILE, 1)
     assert history[1]["first_sold_as_of"] is None
 
 
@@ -176,9 +265,6 @@ def test_quotes_in_values_do_not_break_queries(conn):
     ]
     assert get_manager_history(conn, "x' OR '1'='1")["funds"] == []
     assert get_manager_history(conn, "o'brien partners")["similar_managers"] == ["O'Brien Capital"]
-    assert [s.fund_key for s in score_positions(conn, ["o'brien fund i"])] == ["o'brien fund i"]
-    with pytest.raises(ValueError, match="not candidates"):
-        score_positions(conn, ["o'brien' OR 1=1 --"])
     with pytest.raises(ValueError, match="not found"):
         get_source_page(conn, "o'brien.pdf", 1)
 
@@ -196,7 +282,7 @@ def test_run_tool_unknown_tool_raises(conn):
 def test_run_tool_results_are_json_serializable(conn):
     calls = [
         ("search_positions", {"mandate": {}, "as_of": "2026-06-30", "limit": 2}),
-        ("score_positions", {"fund_keys": ["usv 2014"]}),
+        ("score_positions", {"mandate": {"strategies": ["venture"]}}),
         ("get_manager_history", {"manager": "Union Square Ventures"}),
         ("get_source_page", {"source_file": Q2_FILE, "page_number": 1}),
     ]

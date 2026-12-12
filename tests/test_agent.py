@@ -1,6 +1,7 @@
 import copy
 import json
 import sqlite3
+from datetime import date
 from types import SimpleNamespace
 
 import httpx2  # the HTTP client used by the anthropic SDK
@@ -119,7 +120,7 @@ def test_tool_error_is_returned_as_is_error_then_final_answer(conn):
 
 
 def test_max_steps_reached(conn):
-    tool_call = [_tool_use("search_positions", {"mandate": {}})]
+    tool_call = [_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})]
     client = FakeClient(Mandate(strategies=["buyout"]), [_response(tool_call, "tool_use") for _ in range(3)])
     run = _run(client, conn, max_steps=3)
 
@@ -130,7 +131,7 @@ def test_max_steps_reached(conn):
 
 def test_tokens_and_cost_summed_over_parse_and_calls(conn):
     client = FakeClient(Mandate(strategies=["buyout"]), [
-        _response([_tool_use("search_positions", {"mandate": {}})], "tool_use", (200, 20)),
+        _response([_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})], "tool_use", (200, 20)),
         _response([_text("Done.")], "end_turn", (300, 30)),
     ], parse_usage=(100, 10))
     run = _run(client, conn)
@@ -163,7 +164,7 @@ def test_api_error_gives_status_error(conn):
 
 def test_runs_are_saved_including_failed_ones(conn, tmp_path):
     ok = _run(FakeClient(Mandate(strategies=["buyout"]), [
-        _response([_tool_use("search_positions", {"mandate": {}})], "tool_use"),
+        _response([_tool_use("search_positions", {"mandate": {"strategies": ["buyout"]}})], "tool_use"),
         _response([_text("Done.")], "end_turn"),
     ]), conn)
     failed = _run(FakeClient(Mandate(strategies=["buyout"]), [
@@ -238,3 +239,70 @@ def test_no_criteria_stops_before_the_tool_loop(conn):
     # Parsing cost is still recorded: (100 * 3 + 10 * 15) / 1e6.
     assert (run.input_tokens, run.output_tokens) == (100, 10)
     assert run.cost_usd == pytest.approx(450 / 1_000_000)
+
+
+PARSED = Mandate(strategies=["buyout", "growth"], vintage_min=2015,
+                 unsupported_criteria=["no healthcare"])
+
+
+def _call_with(conn, tool: str, mandate: dict):
+    """Run one tool call for PARSED; returns (step, tool_result sent to the model)."""
+    client = FakeClient(PARSED, [
+        _response([_tool_use(tool, {"mandate": mandate})], "tool_use"),
+        _response([_text("Done.")], "end_turn"),
+    ])
+    run = _run(client, conn)
+    assert run.status == "ok"  # the loop goes on after the error
+    [step] = run.steps
+    [result] = _tool_results(client.create_calls[1])
+    return step, result
+
+
+@pytest.mark.parametrize("tool", ["search_positions", "score_positions"])
+@pytest.mark.parametrize("changed", [
+    {},  # every filter dropped
+    {"strategies": ["buyout", "growth"]},  # vintage dropped
+    {"strategies": ["buyout"], "vintage_min": 2015},  # narrowed
+    {"strategies": ["buyout", "growth"], "vintage_min": 2010},  # widened
+    {"strategies": ["buyout", "growth"], "vintage_min": 2015, "regions": ["asia"]},  # added
+])
+def test_changed_mandate_is_rejected_without_running_the_tool(conn, monkeypatch, tool, changed):
+    monkeypatch.setattr("src.agent.run_tool", lambda *args: pytest.fail("the tool was run"))
+    step, result = _call_with(conn, tool, changed)
+    assert result["is_error"] is True
+    assert "The mandate must not be changed: use the parsed criteria as given." in result["content"]
+    assert step.error == result["content"]
+    assert step.output is None
+
+
+@pytest.mark.parametrize("same", [
+    PARSED.model_dump(),
+    # List order, omitted nulls and the unsupported criteria do not change the filters.
+    {"strategies": ["growth", "buyout"], "vintage_min": 2015},
+])
+def test_unchanged_mandate_runs_the_tool(conn, monkeypatch, same):
+    monkeypatch.setattr("src.agent.run_tool", lambda *args: {"ran": True})
+    step, result = _call_with(conn, "score_positions", same)
+    assert step.error is None and "is_error" not in result
+    assert step.output == {"ran": True}
+
+
+@pytest.mark.parametrize("tool", ["search_positions", "score_positions"])
+def test_run_as_of_wins(conn, monkeypatch, tool):
+    """The run is at Q1, not the latest report: another date is rejected, a missing one filled."""
+    ran = []
+    monkeypatch.setattr("src.agent.run_tool", lambda conn, name, args: ran.append(args["as_of"]))
+    mandate = {"strategies": ["buyout"]}
+    calls = [{"mandate": mandate, "as_of": "2026-06-30"}, {"mandate": mandate},
+             {"mandate": mandate, "as_of": "2026-03-31"}]
+    client = FakeClient(Mandate(**mandate), [
+        *(_response([_tool_use(tool, call)], "tool_use") for call in calls),
+        _response([_text("Done.")], "end_turn"),
+    ])
+    run = _run(client, conn, as_of=date(2026, 3, 31))
+
+    [rejected] = _tool_results(client.create_calls[1])
+    assert rejected["is_error"] is True
+    assert "The report date must not be changed: use as_of 2026-03-31." in rejected["content"]
+    assert [s.error is None for s in run.steps] == [False, True, True]
+    assert ran == ["2026-03-31", "2026-03-31"]

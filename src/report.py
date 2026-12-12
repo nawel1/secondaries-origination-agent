@@ -56,10 +56,19 @@ def fund_name_html(fund_name: str, corrected_fields: list[str]) -> str:
 
 
 def ranked_table(run: AgentRun) -> list[dict]:
-    """Scored funds of the run, best first, with their search_positions details.
+    """Ranked funds of the run, from its last successful score_positions result.
 
-    Empty if the run has no successful score_positions step. A later step wins.
+    Empty if the run has no successful score_positions step.
     """
+    outputs = [s.output for s in run.steps if s.name == "score_positions" and s.error is None]
+    if outputs and isinstance(outputs[-1], dict):
+        return [{"rank": i, **fund} for i, fund in enumerate(outputs[-1]["funds"], 1)]
+    return _ranked_table_v1(run)
+
+
+def _ranked_table_v1(run: AgentRun) -> list[dict]:
+    """Runs saved when score_positions took fund_keys and returned a list of scores:
+    merge the score steps and take the fund details from search_positions."""
     positions: dict[str, dict] = {}
     scores: dict[str, dict] = {}
     for step in run.steps:
@@ -87,6 +96,35 @@ def _cell(text: object) -> str:
     return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
+RANKING_COLUMNS = ["#", "Fund", "Manager", "Vintage", "NAV ($M)", "Score", "Reasons", "Source"]
+
+
+def _ranking_cells(r: dict) -> list:
+    """Cells of one ranked_table row, in RANKING_COLUMNS order."""
+    name = r["fund_name"]
+    if r["corrected_fields"]:
+        name += f" ({corrected_label(r['corrected_fields'])})"
+    source = f"{r['source_file']} p.{r['source_page']}" if r["source_file"] else ""
+    nav = f"{r['nav_musd']:.1f}" if r["nav_musd"] is not None else ""
+    return [r["rank"], name, r["manager"] or "", r["vintage"], nav, f"{r['score']:.2f}",
+            "; ".join(r["reasons"]), source]
+
+
+def _table(columns: list[str], rows: list[list]) -> list[str]:
+    """Markdown table lines."""
+    return [
+        "| " + " | ".join(columns) + " |",
+        "|" + "---|" * len(columns),
+        *("| " + " | ".join(_cell(c) for c in row) + " |" for row in rows),
+    ]
+
+
+def ranking_markdown(run: AgentRun) -> str:
+    """The run's ranked table as Markdown; empty string if nothing was ranked."""
+    rows = [_ranking_cells(r) for r in ranked_table(run)]
+    return "\n".join(_table(RANKING_COLUMNS, rows)) if rows else ""
+
+
 def export_markdown(run: AgentRun, validations: dict[str, dict]) -> str:
     """Shortlist of the run as Markdown, for sharing."""
     applied, not_applied = criteria(run.mandate)
@@ -101,21 +139,10 @@ def export_markdown(run: AgentRun, validations: dict[str, dict]) -> str:
         if validations.get(r["fund_key"], {}).get("decision") == "shortlist"
     ]
     if shortlisted:
-        lines += [
-            "| # | Fund | Manager | Vintage | NAV ($M) | Score | Reasons | Source | Note |",
-            "|---|---|---|---|---|---|---|---|---|",
-        ]
-        for r in shortlisted:
-            name = r["fund_name"]
-            if r["corrected_fields"]:
-                name += f" ({corrected_label(r['corrected_fields'])})"
-            source = f"{r['source_file']} p.{r['source_page']}" if r["source_file"] else ""
-            nav = f"{r['nav_musd']:.1f}" if r["nav_musd"] is not None else ""
-            cells = [
-                r["rank"], name, r["manager"] or "", r["vintage"], nav, f"{r['score']:.2f}",
-                "; ".join(r["reasons"]), source, validations[r["fund_key"]]["note"],
-            ]
-            lines.append("| " + " | ".join(_cell(c) for c in cells) + " |")
+        lines += _table(
+            [*RANKING_COLUMNS, "Note"],
+            [[*_ranking_cells(r), validations[r["fund_key"]]["note"]] for r in shortlisted],
+        )
     else:
         lines.append("No fund shortlisted.")
 

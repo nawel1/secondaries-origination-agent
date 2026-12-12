@@ -1,7 +1,13 @@
 from datetime import UTC, date, datetime
 
 from src.agent import AgentRun, AgentStep
-from src.report import criteria, export_markdown, fund_name_html, ranked_table
+from src.report import (
+    criteria,
+    export_markdown,
+    fund_name_html,
+    ranked_table,
+    ranking_markdown,
+)
 from src.runs import init_runs_db, load_run, save_run
 from src.schemas import Mandate
 
@@ -89,6 +95,38 @@ def test_ranked_table_from_stored_run(tmp_path):
     assert rows[1]["corrected_fields"] == []
 
 
+def _ranking_step(*funds: dict) -> AgentStep:
+    """A score_positions step as saved since the tool ranks every candidate."""
+    return AgentStep(name="score_positions", input={"mandate": {}}, duration_s=0.1, output={
+        "as_of": "2026-06-30", "total_matched": 90, "total_candidates": 80, "funds": list(funds),
+    })
+
+
+def test_ranked_table_uses_only_the_last_successful_ranking(tmp_path):
+    fund_c, fund_b = (
+        {**_score(key, nav, score), **_position(key, nav, corrected_fields=["series"])}
+        for key, nav, score in [("fund c", 20.0, 0.9), ("fund b", 80.0, 0.7)]
+    )
+    failed = AgentStep(name="score_positions", input={}, duration_s=0.1, error="ValueError: x")
+    run = _run([
+        _ranking_step({**_score("fund a", 50.0, 1.0), **_position("fund a", 50.0)}),
+        _ranking_step(fund_c, fund_b),
+        failed,
+    ])
+    conn = init_runs_db(tmp_path / "runs.db")
+    save_run(conn, run)
+    rows = ranked_table(load_run(conn, "run-1"))
+
+    # No search step: the details come from the ranking itself.
+    assert [(r["rank"], r["fund_key"], r["manager"]) for r in rows] == [
+        (1, "fund c", "Manager fund c"), (2, "fund b", "Manager fund b")
+    ]
+    assert rows[0]["corrected_fields"] == ["series"]
+    report = export_markdown(run, {"fund c": {"decision": "shortlist", "note": "call"}})
+    assert "| 1 | Fund C (series corrected by hand) | Manager fund c |" in report
+    assert "operf_pe_2026Q2.pdf p.2" in report
+
+
 def test_ranked_table_empty_without_score_step():
     assert ranked_table(NO_MATCH_RUN) == []
 
@@ -117,6 +155,15 @@ def test_export_markdown_with_shortlisted_funds():
     assert "Fund B" not in md
     assert "operf_pe_2026Q2.pdf p.2" in md
     assert "Run run-1 | report date 2026-06-30 | model test-model | cost $0.0123" in md
+
+
+def test_ranking_markdown_lists_every_ranked_fund():
+    lines = ranking_markdown(SCORED_RUN).splitlines()
+    assert lines[0] == "| # | Fund | Manager | Vintage | NAV ($M) | Score | Reasons | Source |"
+    assert lines[2].startswith("| 1 | Fund C | Manager fund c | 2014 | 20.0 | 0.90 | 12 years old;")
+    assert lines[4].endswith("| operf_pe_2026Q2.pdf p.2 |")
+    assert len(lines) == 5
+    assert ranking_markdown(NO_MATCH_RUN) == ""
 
 
 def test_export_markdown_without_shortlisted_funds():

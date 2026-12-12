@@ -14,10 +14,10 @@ from pydantic import BaseModel, Field
 from src.db import latest_report_date
 from src.extract import DEFAULT_MODEL, load_prompt
 from src.schemas import Mandate
-from src.tools import TOOLS, run_tool
+from src.tools import TOOLS, PositionFilter, run_tool
 
 MANDATE_PROMPT_PATH = Path("prompts/mandate_v2.md")
-AGENT_PROMPT_PATH = Path("prompts/agent_v1.md")
+AGENT_PROMPT_PATH = Path("prompts/agent_v2.md")
 MAX_TOKENS = 4096
 
 # USD per million tokens: (input, output). Fill in from https://www.anthropic.com/pricing
@@ -29,6 +29,11 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
 # Mandate fields that do not filter positions; every other field is a filter.
 NON_FILTER_FIELDS = frozenset({"unsupported_criteria"})
 FILTER_FIELDS = tuple(f for f in Mandate.model_fields if f not in NON_FILTER_FIELDS)
+
+# Tools that must be called with the parsed mandate and the run's report date.
+MANDATE_TOOLS = frozenset({"search_positions", "score_positions"})
+MANDATE_CHANGED = "The mandate must not be changed: use the parsed criteria as given."
+AS_OF_CHANGED = "The report date must not be changed: use as_of {as_of}."
 
 class AgentStep(BaseModel):
     """One tool call made by the model."""
@@ -101,11 +106,30 @@ def _text(content: list) -> str:
     return "\n".join(b.text for b in content if b.type == "text").strip()
 
 
-def _call_tool(conn: sqlite3.Connection, block: Any) -> tuple[AgentStep, dict]:
+def _checked_input(block: Any, mandate: Mandate, as_of: date) -> dict:
+    """Tool input to run. A search or ranking call must use the parsed filters (list order
+    ignored) and the run's as_of, which is filled in if the model left it out."""
+    if block.name not in MANDATE_TOOLS:
+        return block.input
+    called = PositionFilter.model_validate(block.input)
+    for field in FILTER_FIELDS:
+        given, parsed = getattr(called.mandate, field), getattr(mandate, field)
+        if isinstance(parsed, list):
+            given, parsed = set(given), set(parsed)
+        if given != parsed:
+            raise ValueError(MANDATE_CHANGED)
+    if called.as_of not in (None, as_of):
+        raise ValueError(AS_OF_CHANGED.format(as_of=as_of))
+    return {**block.input, "as_of": as_of.isoformat()}
+
+
+def _call_tool(
+    conn: sqlite3.Connection, block: Any, mandate: Mandate, as_of: date
+) -> tuple[AgentStep, dict]:
     """Run one tool_use block; errors become an is_error tool_result."""
     start = time.perf_counter()
     try:
-        output = run_tool(conn, block.name, block.input)
+        output = run_tool(conn, block.name, _checked_input(block, mandate, as_of))
         step = AgentStep(name=block.name, input=block.input, output=output,
                          duration_s=time.perf_counter() - start)
         result = {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(output)}
@@ -176,7 +200,7 @@ def run_agent(
             results = []
             for block in response.content:
                 if block.type == "tool_use":
-                    step, result = _call_tool(conn, block)
+                    step, result = _call_tool(conn, block, run.mandate, run.as_of)
                     run.steps.append(step)
                     results.append(result)
             messages.append({"role": "user", "content": results})
