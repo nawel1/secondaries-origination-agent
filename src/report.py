@@ -1,11 +1,12 @@
 """Views of a saved agent run, built only from its trace (never from the answer text)."""
 
-import html
-
 from src.agent import AgentRun
 from src.schemas import Mandate
 
-POSITION_FIELDS = ["manager", "vintage", "nav_musd", "tvpi_computed", "source_file", "source_page"]
+POSITION_FIELDS = ["manager", "region", "vintage", "nav_musd", "tvpi_computed", "source_file",
+                   "source_page"]
+# Stored decision -> label shown in the app.
+DECISION_LABELS = {"undecided": "undecided", "shortlist": "keep", "reject": "drop"}
 
 
 def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
@@ -34,25 +35,8 @@ def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
 
 
 def corrected_label(fields: list[str]) -> str:
-    """Tooltip / marker text for a fund whose profile was corrected by hand."""
+    """Marker text for a fund whose profile was corrected by hand."""
     return f"{', '.join(fields)} corrected by hand"
-
-
-BADGE_STYLE = (
-    "font-size:0.75em; padding:1px 6px; border-radius:8px; background:#fde68a; color:#78350f"
-)
-
-
-def fund_name_html(fund_name: str, corrected_fields: list[str]) -> str:
-    """Fund name as HTML, with a "corrected" badge whose tooltip lists the fields.
-
-    Every inserted value is escaped: fund names come from PDFs.
-    """
-    name = html.escape(fund_name)
-    if not corrected_fields:
-        return name
-    tip = html.escape(corrected_label(corrected_fields))
-    return f'{name} <span title="{tip}" style="{BADGE_STYLE}">corrected</span>'
 
 
 def ranked_table(run: AgentRun) -> list[dict]:
@@ -89,6 +73,88 @@ def _ranked_table_v1(run: AgentRun) -> list[dict]:
         })
     rows.sort(key=lambda r: (-r["score"], -(r["nav_musd"] or 0), r["fund_key"]))
     return [{"rank": i, **r} for i, r in enumerate(rows, 1)]
+
+
+def candidate_total(run: AgentRun) -> int | None:
+    """Candidates matching the mandate, from the last ranking (or search, for older runs)."""
+    total = None
+    for step in run.steps:
+        if step.error is None and isinstance(step.output, dict):
+            if step.name == "score_positions":
+                total = step.output["total_candidates"]
+            elif step.name == "search_positions":
+                total = step.output["total"]
+    return total
+
+
+def coverage(run: AgentRun) -> str:
+    """How many candidates the ranking covers, e.g. "Top 10 of 157"."""
+    n, total = len(ranked_table(run)), candidate_total(run)
+    if not n:
+        return "No matching candidate" if total == 0 else "No ranking"
+    last = [s.output for s in run.steps if s.name == "score_positions" and s.error is None][-1]
+    if isinstance(last, list) and total is not None and n < total:
+        # Older runs: the model chose which funds to score, so these are not the top n.
+        return f"{n} of {total} candidates ranked (older run, may miss better funds)"
+    return f"Top {n} of {n if total is None else total}"
+
+
+def split_reasons(rows: list[dict]) -> tuple[list[str], list[list[str]]]:
+    """(reasons identical across all funds, the other reasons of each fund).
+
+    With a single fund nothing is shared: its reasons all stay with it.
+    """
+    if len(rows) < 2:
+        return [], [list(r["reasons"]) for r in rows]
+    shared = [x for x in rows[0]["reasons"] if all(x in r["reasons"] for r in rows)]
+    return shared, [[x for x in r["reasons"] if x not in shared] for r in rows]
+
+
+def shortlist_rows(rows: list[dict], validations: dict[str, dict]) -> list[dict]:
+    """ranked_table rows as shown in the app, with the saved decision and note."""
+    _, own_reasons = split_reasons(rows)
+    out = []
+    for r, reasons in zip(rows, own_reasons, strict=True):
+        saved = validations.get(r["fund_key"], {"decision": "undecided", "note": ""})
+        out.append({
+            "#": r["rank"],
+            "Fund": r["fund_name"] + (" (corrected)" if r["corrected_fields"] else ""),
+            "Manager": r["manager"] or "",
+            "Region": (r["region"] or "").replace("_", " ").title(),
+            "Vintage": r["vintage"],
+            "NAV $M": r["nav_musd"],
+            "TVPI": r["tvpi_computed"],
+            "Score": r["score"],
+            "Why": "; ".join(reasons),
+            "Source": f"{r['source_file']} p.{r['source_page']}" if r["source_file"] else "",
+            "Decision": DECISION_LABELS[saved["decision"]],
+            "Note": saved["note"],
+        })
+    return out
+
+
+def changed_validations(
+    fund_keys: list[str], edited_rows: dict[int, dict], validations: dict[str, dict]
+) -> list[tuple[str, str, str]]:
+    """(fund_key, decision, note) of the edited rows that differ from what is saved.
+
+    edited_rows holds every edit since the table was opened: {row index: {column: value}}.
+    """
+    stored = {label: decision for decision, label in DECISION_LABELS.items()}
+    changed = []
+    for i, edit in edited_rows.items():
+        key = fund_keys[int(i)]
+        saved = validations.get(key, {"decision": "undecided", "note": ""})
+        decision = stored[edit["Decision"]] if edit.get("Decision") else saved["decision"]
+        note = (edit["Note"] or "") if "Note" in edit else saved["note"]
+        if (decision, note) != (saved["decision"], saved["note"]):
+            changed.append((key, decision, note))
+    return changed
+
+
+def plain(text: str) -> str:
+    """Escape "$" for Streamlit, which renders text between two "$" as a formula."""
+    return text.replace("$", "\\$")
 
 
 def _cell(text: object) -> str:

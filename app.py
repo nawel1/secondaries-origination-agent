@@ -8,9 +8,18 @@ import streamlit as st
 from src.agent import run_agent
 from src.db import connect_readonly, report_dates
 from src.extract import make_client
-from src.report import criteria, export_markdown, fund_name_html, ranked_table
+from src.report import (
+    DECISION_LABELS,
+    changed_validations,
+    coverage,
+    criteria,
+    export_markdown,
+    plain,
+    ranked_table,
+    shortlist_rows,
+    split_reasons,
+)
 from src.runs import (
-    DECISIONS,
     get_validations,
     init_runs_db,
     list_runs,
@@ -21,26 +30,26 @@ from src.runs import (
 
 DB_PATH = Path("data/operf.db")
 RUNS_DB_PATH = Path("data/runs.db")
-INDICATIVE_COST = "about $0.10"
 
 st.set_page_config(page_title="Secondaries origination agent", layout="wide")
+# Narrower side margins, to leave more room for the shortlist table.
+st.html("<style>.stMainBlockContainer {padding-left: 2rem; padding-right: 2rem;}</style>")
 
 # SQLite connections belong to one thread: open them for this rerun only.
 conn = connect_readonly(DB_PATH)  # read-only
 runs_conn = init_runs_db(RUNS_DB_PATH)  # writable
 
 
-def _save(run_id: str, fund_key: str) -> None:
-    """Widget callback: store the decision and note of one fund.
+def _save_edits(run_id: str, fund_keys: list[str]) -> None:
+    """Table callback: store the decision and note of the rows that changed.
 
     Callbacks run before the next rerun, so they open their own connection.
     """
+    edited_rows = st.session_state[f"shortlist_{run_id}"]["edited_rows"]
     with closing(init_runs_db(RUNS_DB_PATH)) as callback_conn:
-        save_validation(
-            callback_conn, run_id, fund_key,
-            st.session_state[f"decision_{run_id}_{fund_key}"],
-            st.session_state[f"note_{run_id}_{fund_key}"],
-        )
+        saved = get_validations(callback_conn, run_id)
+        for fund_key, decision, note in changed_validations(fund_keys, edited_rows, saved):
+            save_validation(callback_conn, run_id, fund_key, decision, note)
 
 
 def _select_past_run() -> None:
@@ -63,8 +72,9 @@ st.sidebar.selectbox(
 # Main: new run
 st.title("Secondaries origination agent")
 mandate_text = st.text_area("Buyer mandate", height=120)
-st.caption(f"Each run calls Claude: indicative cost {INDICATIVE_COST}.")
-if st.button("Run", type="primary"):
+run_clicked = st.button("Run", type="primary")
+st.caption(plain("About $0.05 per run"))
+if run_clicked:
     if not mandate_text.strip():
         st.warning("Enter a mandate first.")
     else:
@@ -79,68 +89,78 @@ if run_id:
     run = load_run(runs_conn, run_id)
     validations = get_validations(runs_conn, run_id)
 
+    # No search ran for no_criteria: no ranked table and no analyst notes.
     no_criteria = run.status == "no_criteria"
     if no_criteria:
-        st.info(run.answer)
-    else:
-        status_box = {"ok": st.success, "max_steps": st.warning, "error": st.error}[run.status]
-        status_box(f"Status: {run.status}" + (f" - {run.error}" if run.error else ""))
-    cols = st.columns(5)
-    cols[0].metric("Model calls", run.n_model_calls)
-    cols[1].metric("Tool calls", len(run.steps))
-    cols[2].metric("Tokens in / out", f"{run.input_tokens} / {run.output_tokens}")
-    cols[3].metric("Cost", "n/a" if run.cost_usd is None else f"${run.cost_usd:.4f}")
-    cols[4].metric("Duration", f"{run.duration_s:.1f} s")
-    st.caption(f"Run {run.run_id} | report date {run.as_of} | model {run.model}")
+        st.info(plain(run.answer))
+    elif run.status != "ok":
+        status_box = {"max_steps": st.warning, "error": st.error}[run.status]
+        status_box(plain(f"Status: {run.status}" + (f" - {run.error}" if run.error else "")))
 
-    applied, not_applied = criteria(run.mandate)
-    left, right = st.columns(2)
-    left.markdown("**Criteria applied**")
-    left.markdown("\n".join(f"- {c}" for c in applied) or "none")
-    right.markdown("**Criteria not applied**")
-    for c in not_applied:
-        right.warning(c)
-    if not not_applied:
-        right.markdown("none")
-
-    # No search ran: no ranked table and no validation widgets.
+    # Summary
     rows = [] if no_criteria else ranked_table(run)
     if not no_criteria:
-        st.subheader("Ranked funds")
-        if not rows:
-            st.info("No scored fund in this run.")
-    for r in rows:
-        key = r["fund_key"]
-        saved = validations.get(key, {"decision": "undecided", "note": ""})
-        name = fund_name_html(r["fund_name"], r["corrected_fields"])  # escaped
-        c1, c2, c3 = st.columns([5, 2, 3])
-        c1.markdown(f"**{r['rank']}. {name}**", unsafe_allow_html=True)
-        nav = f"{r['nav_musd']:.1f}" if r["nav_musd"] is not None else "n/a"
-        c1.caption(
-            f"{r['manager'] or ''} | vintage {r['vintage']} | NAV ${nav}M | "
-            f"TVPI {r['tvpi_computed']} | score {r['score']:.2f} | "
-            f"{r['source_file']} p.{r['source_page']}"
-        )
-        c1.caption("; ".join(r["reasons"]))
-        c2.selectbox(
-            "Decision", DECISIONS, index=DECISIONS.index(saved["decision"]),
-            key=f"decision_{run_id}_{key}", on_change=_save, args=(run_id, key),
-        )
-        c3.text_input(
-            "Note", value=saved["note"],
-            key=f"note_{run_id}_{key}", on_change=_save, args=(run_id, key),
-        )
+        st.subheader(f"{coverage(run)} · report {run.as_of}")
+    applied, not_applied = criteria(run.mandate)
+    st.markdown(plain(f"**Criteria applied:** {' · '.join(applied) or 'none'}"))
+    if not_applied:
+        st.warning(plain(f"**Not applied:** {' · '.join(not_applied)}"))
+    shared, _ = split_reasons(rows)
+    if shared:
+        st.markdown(plain(f"**Context for all funds:** {'; '.join(shared)}"))
 
-    if not no_criteria:  # the info box already shows the answer
-        st.subheader("Agent answer")
-        st.markdown(run.answer or "_No answer._")
+    # Shortlist
+    if rows:
+        table = shortlist_rows(rows, validations)
+        st.caption("Double-click a Decision or Note cell to edit. Changes are saved automatically.")
+        st.data_editor(
+            table,
+            key=f"shortlist_{run_id}",
+            on_change=_save_edits,
+            args=(run_id, [r["fund_key"] for r in rows]),
+            hide_index=True,
+            width="stretch",
+            disabled=[c for c in table[0] if c not in ("Decision", "Note")],
+            # Widths keep Decision and Note on screen on a laptop.
+            column_config={
+                "#": st.column_config.NumberColumn(width=35),
+                "Fund": st.column_config.TextColumn(width=195),
+                "Manager": st.column_config.TextColumn(width=105),
+                "Region": st.column_config.TextColumn(width=100),
+                "Vintage": st.column_config.NumberColumn(width=62, format="%d"),
+                "NAV $M": st.column_config.NumberColumn(width=62, format="%.1f"),
+                "TVPI": st.column_config.NumberColumn(
+                    width=55, format="%.2fx", help="Computed: (distributed + NAV) / contributed"),
+                "Score": st.column_config.NumberColumn(
+                    width=55, format="%.2f", help="Likelihood of a sale, 0 to 1. Not a valuation."),
+                "Why": st.column_config.TextColumn(width=100),
+                "Source": st.column_config.TextColumn(width=165),
+                "Decision": st.column_config.SelectboxColumn(
+                    "Decision ▾", width=110, help="Double-click to choose keep or drop",
+                    options=list(DECISION_LABELS.values()), required=True),
+                "Note": st.column_config.TextColumn("Note ✎", help="Double-click to add a note"),
+            },
+        )
+    elif not no_criteria:
+        st.info("No ranked fund in this run.")
 
-    with st.expander("Trace", expanded=False):
+    if not no_criteria:
+        st.subheader("Analyst notes")
+        st.markdown(plain(run.answer) or "_No answer._")
+
+    with st.expander("Under the hood", expanded=False):
+        cost = "n/a" if run.cost_usd is None else f"${run.cost_usd:.4f}"
+        st.markdown(plain(
+            f"Status {run.status} · {run.model} · {run.n_model_calls} model calls · "
+            f"{len(run.steps)} tool calls · {run.input_tokens:,} tokens in / "
+            f"{run.output_tokens:,} out · cost {cost} · {run.duration_s:.1f} s"
+        ))
+        st.caption(f"Run {run.run_id}")
         for i, step in enumerate(run.steps, 1):
             st.markdown(f"**{i}. {step.name}** ({step.duration_s:.2f} s)")
             st.json(step.input, expanded=False)
             if step.error:
-                st.error(step.error)
+                st.error(plain(step.error))
             else:
                 st.json(step.output, expanded=False)
 
