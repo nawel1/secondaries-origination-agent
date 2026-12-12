@@ -69,7 +69,7 @@ def test_cost_per_successful_run_counts_failed_runs(runs_db):
     ])
     s = model_stats(load_runs(conn))[PRICED]
     assert s["n"] == 3
-    assert s["status"] == {"ok": 2, "max_steps": 0, "error": 1}
+    assert s["status"] == {"ok": 2, "max_steps": 0, "error": 1, "no_criteria": 0}
     assert s["cost_per_ok"] == pytest.approx(0.09 / 2)  # failed run's cost included
     assert s["cost_mean"] == pytest.approx(0.03)
     assert (s["input_tokens_mean"], s["output_tokens_mean"]) == (2000, 200)
@@ -141,7 +141,7 @@ def test_extraction_with_unpriced_model_has_no_total_cost(tmp_path):
 
 def test_batch_saves_failed_run_and_goes_on(tmp_path):
     """First mandate: the API fails; second: the agent answers. Both runs are saved."""
-    mandate = Mandate()
+    mandate = Mandate(strategies=["buyout"])
     parsed = SimpleNamespace(parsed_output=mandate, stop_reason="end_turn",
                              usage=SimpleNamespace(input_tokens=100, output_tokens=10))
     calls = {"n": 0}
@@ -165,3 +165,13 @@ def test_batch_saves_failed_run_and_goes_on(tmp_path):
     assert [r.status for r in runs] == ["error", "ok"]
     saved = {r["mandate_text"]: r["status"] for r in load_runs(runs_conn)}
     assert saved == {"first": "error", "second": "ok"}
+
+
+def test_no_criteria_counted_but_not_a_successful_run(runs_db):
+    conn = runs_db([_run("a", PRICED, cost=0.04),
+                    _run("b", PRICED, status="no_criteria", cost=0.002, calls=0)])
+    s = model_stats(load_runs(conn))[PRICED]
+    assert s["status"] == {"ok": 1, "max_steps": 0, "error": 0, "no_criteria": 1}
+    assert s["cost_per_ok"] == pytest.approx(0.042)  # its cost counts, not as a success
+    report = render_markdown({PRICED: s}, {"rows": [], "missing": []})
+    assert "Runs: 2 (ok 1, max_steps 0, error 0, no_criteria 1)" in report

@@ -4,20 +4,23 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import get_args
 
 from src.agent import AgentRun, AgentStep
 
 DECISIONS = ("shortlist", "reject", "undecided")
+STATUSES = get_args(AgentRun.model_fields["status"].annotation)
+_STATUS_SQL = ", ".join(f"'{s}'" for s in STATUSES)
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS runs (
+RUNS_TABLE = """
+CREATE TABLE IF NOT EXISTS {name} (
     run_id TEXT PRIMARY KEY,
     started_at TEXT NOT NULL,
     model TEXT NOT NULL,
     mandate_text TEXT NOT NULL,
     mandate TEXT,
     as_of TEXT,
-    status TEXT NOT NULL CHECK (status IN ('ok', 'max_steps', 'error')),
+    status TEXT NOT NULL CHECK (status IN ({statuses})),
     answer TEXT NOT NULL,
     error TEXT,
     n_model_calls INTEGER NOT NULL,
@@ -26,7 +29,9 @@ CREATE TABLE IF NOT EXISTS runs (
     cost_usd REAL,
     duration_s REAL NOT NULL
 );
+"""
 
+SCHEMA = RUNS_TABLE.format(name="runs", statuses=_STATUS_SQL) + """
 CREATE TABLE IF NOT EXISTS run_steps (
     run_id TEXT NOT NULL REFERENCES runs (run_id),
     step_index INTEGER NOT NULL,
@@ -57,8 +62,42 @@ def init_runs_db(path: str | Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate_status_check(conn)
     return conn
+
+
+def _counts(conn: sqlite3.Connection) -> dict[str, int]:
+    return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("runs", "run_steps", "validations")}
+
+
+def _migrate_status_check(conn: sqlite3.Connection) -> None:
+    """Rebuild runs if its CHECK lacks a status (SQLite's documented table rebuild)."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'runs'").fetchone()[0]
+    if all(f"'{s}'" in sql for s in STATUSES):
+        return
+    before = _counts(conn)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("BEGIN")
+        try:
+            conn.execute(RUNS_TABLE.format(name="runs_new", statuses=_STATUS_SQL))
+            conn.execute("INSERT INTO runs_new SELECT * FROM runs")
+            conn.execute("DROP TABLE runs")
+            conn.execute("ALTER TABLE runs_new RENAME TO runs")
+            if conn.execute("PRAGMA foreign_key_check").fetchall():
+                raise RuntimeError("runs migration: foreign key check failed")
+            after = _counts(conn)
+            if after != before:
+                raise RuntimeError(f"runs migration: row counts {before} -> {after}")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def save_run(conn: sqlite3.Connection, run: AgentRun) -> None:

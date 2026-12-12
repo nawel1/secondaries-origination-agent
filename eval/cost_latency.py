@@ -14,11 +14,11 @@ from statistics import mean
 from eval.mandate_eval import nearest_rank
 from src.agent import PRICES_PER_MTOK, cost_usd
 from src.db import connect_readonly
+from src.runs import STATUSES
 
 DB_PATH = Path("data/operf.db")
 RUNS_DB_PATH = Path("data/runs.db")
 OUT_PATH = Path("eval/results/cost_latency.md")
-STATUSES = ("ok", "max_steps", "error")
 # Extraction columns the report would use if they were recorded.
 EXTRACTION_OPTIONAL = ("cost_usd", "duration_s")
 

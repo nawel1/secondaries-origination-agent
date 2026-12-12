@@ -79,8 +79,12 @@ if run_id:
     run = load_run(runs_conn, run_id)
     validations = get_validations(runs_conn, run_id)
 
-    status_box = {"ok": st.success, "max_steps": st.warning, "error": st.error}[run.status]
-    status_box(f"Status: {run.status}" + (f" - {run.error}" if run.error else ""))
+    no_criteria = run.status == "no_criteria"
+    if no_criteria:
+        st.info(run.answer)
+    else:
+        status_box = {"ok": st.success, "max_steps": st.warning, "error": st.error}[run.status]
+        status_box(f"Status: {run.status}" + (f" - {run.error}" if run.error else ""))
     cols = st.columns(5)
     cols[0].metric("Model calls", run.n_model_calls)
     cols[1].metric("Tool calls", len(run.steps))
@@ -99,10 +103,12 @@ if run_id:
     if not not_applied:
         right.markdown("none")
 
-    st.subheader("Ranked funds")
-    rows = ranked_table(run)
-    if not rows:
-        st.info("No scored fund in this run.")
+    # No search ran: no ranked table and no validation widgets.
+    rows = [] if no_criteria else ranked_table(run)
+    if not no_criteria:
+        st.subheader("Ranked funds")
+        if not rows:
+            st.info("No scored fund in this run.")
     for r in rows:
         key = r["fund_key"]
         saved = validations.get(key, {"decision": "undecided", "note": ""})
@@ -125,8 +131,9 @@ if run_id:
             key=f"note_{run_id}_{key}", on_change=_save, args=(run_id, key),
         )
 
-    st.subheader("Agent answer")
-    st.markdown(run.answer or "_No answer._")
+    if not no_criteria:  # the info box already shows the answer
+        st.subheader("Agent answer")
+        st.markdown(run.answer or "_No answer._")
 
     with st.expander("Trace", expanded=False):
         for i, step in enumerate(run.steps, 1):

@@ -7,7 +7,7 @@ import httpx2  # the HTTP client used by the anthropic SDK
 import pytest
 from anthropic import APIConnectionError
 
-from src.agent import parse_mandate, run_agent
+from src.agent import FILTER_FIELDS, has_applicable_criteria, parse_mandate, run_agent
 from src.db import connect_readonly, create_schema, insert_fund_profile, insert_position
 from src.runs import init_runs_db, save_run
 from src.schemas import FundProfile, Mandate
@@ -104,7 +104,7 @@ def test_tool_call_then_final_answer(conn):
 
 
 def test_tool_error_is_returned_as_is_error_then_final_answer(conn):
-    client = FakeClient(Mandate(), [
+    client = FakeClient(Mandate(strategies=["buyout"]), [
         _response([_tool_use("get_source_page", {"source_file": "x.pdf", "page_number": 1})],
                   "tool_use"),
         _response([_text("The page could not be found.")], "end_turn"),
@@ -120,7 +120,7 @@ def test_tool_error_is_returned_as_is_error_then_final_answer(conn):
 
 def test_max_steps_reached(conn):
     tool_call = [_tool_use("search_positions", {"mandate": {}})]
-    client = FakeClient(Mandate(), [_response(tool_call, "tool_use") for _ in range(3)])
+    client = FakeClient(Mandate(strategies=["buyout"]), [_response(tool_call, "tool_use") for _ in range(3)])
     run = _run(client, conn, max_steps=3)
 
     assert run.status == "max_steps"
@@ -129,7 +129,7 @@ def test_max_steps_reached(conn):
 
 
 def test_tokens_and_cost_summed_over_parse_and_calls(conn):
-    client = FakeClient(Mandate(), [
+    client = FakeClient(Mandate(strategies=["buyout"]), [
         _response([_tool_use("search_positions", {"mandate": {}})], "tool_use", (200, 20)),
         _response([_text("Done.")], "end_turn", (300, 30)),
     ], parse_usage=(100, 10))
@@ -154,7 +154,7 @@ def test_no_match_mandate_ends_ok(conn):
 
 def test_api_error_gives_status_error(conn):
     error = APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
-    run = _run(FakeClient(Mandate(), [error]), conn)
+    run = _run(FakeClient(Mandate(strategies=["buyout"]), [error]), conn)
 
     assert run.status == "error"
     assert "APIConnectionError" in run.error
@@ -162,11 +162,11 @@ def test_api_error_gives_status_error(conn):
 
 
 def test_runs_are_saved_including_failed_ones(conn, tmp_path):
-    ok = _run(FakeClient(Mandate(), [
+    ok = _run(FakeClient(Mandate(strategies=["buyout"]), [
         _response([_tool_use("search_positions", {"mandate": {}})], "tool_use"),
         _response([_text("Done.")], "end_turn"),
     ]), conn)
-    failed = _run(FakeClient(Mandate(), [
+    failed = _run(FakeClient(Mandate(strategies=["buyout"]), [
         APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
     ]), conn)
 
@@ -200,3 +200,41 @@ def test_parse_mandate_uses_the_given_prompt(tmp_path):
     assert calls[0]["system"] == "Test mandate prompt."
     assert calls[1]["system"].startswith("# Role")
     assert "Exclusions" in calls[1]["system"]  # default is mandate_v2
+
+
+# One valid value per filter field; a new Mandate field fails here until it is added.
+FILTER_VALUES = {
+    "vintage_min": 2010, "vintage_max": 2015, "age_min_years": 5, "age_max_years": 10,
+    "nav_min_musd": 1.0, "nav_max_musd": 50.0, "strategies": ["buyout"],
+    "vehicle_types": ["direct"], "regions": ["global"],
+}
+
+
+def test_filter_fields_derived_from_mandate():
+    assert set(FILTER_FIELDS) == set(FILTER_VALUES)
+
+
+def test_no_applicable_criteria():
+    assert not has_applicable_criteria(Mandate())
+    assert not has_applicable_criteria(Mandate(unsupported_criteria=["managers KKR or Apollo"]))
+
+
+@pytest.mark.parametrize("field", FILTER_FIELDS)
+def test_each_filter_field_alone_is_applicable(field):
+    assert has_applicable_criteria(Mandate(**{field: FILTER_VALUES[field]}))
+
+
+def test_no_criteria_stops_before_the_tool_loop(conn):
+    mandate = Mandate(unsupported_criteria=["managers KKR or Apollo"])
+    client = FakeClient(mandate, [], parse_usage=(100, 10))
+    run = _run(client, conn)
+
+    assert run.status == "no_criteria"
+    assert client.create_calls == []
+    assert run.n_model_calls == 0
+    assert run.steps == []
+    assert run.answer.startswith("No criterion of this mandate can be applied by this tool")
+    assert "- managers KKR or Apollo" in run.answer
+    # Parsing cost is still recorded: (100 * 3 + 10 * 15) / 1e6.
+    assert (run.input_tokens, run.output_tokens) == (100, 10)
+    assert run.cost_usd == pytest.approx(450 / 1_000_000)

@@ -26,6 +26,10 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
 
+# Mandate fields that do not filter positions; every other field is a filter.
+NON_FILTER_FIELDS = frozenset({"unsupported_criteria"})
+FILTER_FIELDS = tuple(f for f in Mandate.model_fields if f not in NON_FILTER_FIELDS)
+
 class AgentStep(BaseModel):
     """One tool call made by the model."""
 
@@ -43,7 +47,7 @@ class AgentRun(BaseModel):
     mandate_text: str
     mandate: Mandate | None = None
     as_of: date | None = None
-    status: Literal["ok", "max_steps", "error"] = "ok"
+    status: Literal["ok", "max_steps", "error", "no_criteria"] = "ok"
     answer: str = ""
     error: str | None = None
     steps: list[AgentStep] = Field(default_factory=list)
@@ -68,6 +72,20 @@ def parse_mandate(
     if response.parsed_output is None:
         raise ValueError(f"mandate not parsed (stop_reason={response.stop_reason})")
     return response.parsed_output, response.usage
+
+
+def has_applicable_criteria(mandate: Mandate) -> bool:
+    """True if at least one filter field is set."""
+    return any(getattr(mandate, f) not in (None, []) for f in FILTER_FIELDS)
+
+
+def no_criteria_answer(mandate: Mandate) -> str:
+    text = "No criterion of this mandate can be applied by this tool, so no search was run."
+    if not mandate.unsupported_criteria:
+        return text + " The mandate contains no criterion."
+    return text + "\n\nUnsupported criteria:\n" + "\n".join(
+        f"- {c}" for c in mandate.unsupported_criteria
+    )
 
 
 def first_message(mandate: Mandate, as_of: date) -> str:
@@ -130,6 +148,11 @@ def run_agent(
     try:
         run.mandate, usage = parse_mandate(mandate_text, client, model)
         add_usage(usage)
+        if not has_applicable_criteria(run.mandate):
+            # Never widen the mandate into an unfiltered search.
+            run.status = "no_criteria"
+            run.answer = no_criteria_answer(run.mandate)
+            return _finish(run, model, prices, start)
         run.as_of = as_of or latest_report_date(conn)
         system = load_prompt(AGENT_PROMPT_PATH)
         messages: list[dict] = [
@@ -161,6 +184,11 @@ def run_agent(
         run.status = "error"
         run.error = f"{type(e).__name__}: {e}"
 
+    return _finish(run, model, prices, start)
+
+
+def _finish(run: AgentRun, model: str, prices: dict[str, tuple[float, float]],
+            start: float) -> AgentRun:
     run.cost_usd = cost_usd(model, run.input_tokens, run.output_tokens, prices)
     run.duration_s = time.perf_counter() - start
     return run

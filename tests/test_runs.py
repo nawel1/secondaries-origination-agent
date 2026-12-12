@@ -1,9 +1,12 @@
+import sqlite3
 from datetime import UTC, date, datetime
 
 import pytest
 
 from src.agent import AgentRun, AgentStep
 from src.runs import (
+    RUNS_TABLE,
+    SCHEMA,
     get_validations,
     init_runs_db,
     list_runs,
@@ -89,3 +92,43 @@ def test_validation_upsert_replaces_decision(conn):
 def test_validation_unknown_decision_raises(conn):
     with pytest.raises(ValueError, match="decision"):
         save_validation(conn, "r1", "usv 2014", "maybe")
+
+
+def test_no_criteria_status_round_trip(conn):
+    run = _run("nc", datetime(2026, 7, 1, tzinfo=UTC), status="no_criteria", steps=[],
+               n_model_calls=0, as_of=None, answer="No criterion of this mandate can be applied.")
+    save_run(conn, run)
+    assert load_run(conn, "nc") == run
+
+
+OLD_RUNS_TABLE = RUNS_TABLE.format(name="runs", statuses="'ok', 'max_steps', 'error'")
+
+
+def test_migration_keeps_runs_steps_and_validations(tmp_path):
+    path = tmp_path / "runs.db"
+    old = sqlite3.connect(path)
+    old.executescript(OLD_RUNS_TABLE + SCHEMA.split(";", 1)[1])  # runs.db before no_criteria
+    save_run(old, _run("a", datetime(2026, 7, 1, tzinfo=UTC)))
+    save_run(old, _run("b", datetime(2026, 7, 2, tzinfo=UTC)))
+    save_validation(old, "a", "fund x", "shortlist", "good")
+    save_validation(old, "b", "fund y", "reject")
+    with pytest.raises(sqlite3.IntegrityError):
+        save_run(old, _run("nc", datetime(2026, 7, 3, tzinfo=UTC), status="no_criteria"))
+    old.close()
+
+    conn = init_runs_db(path)
+    assert "'no_criteria'" in conn.execute(
+        "SELECT sql FROM sqlite_master WHERE name = 'runs'").fetchone()[0]
+    assert [r["run_id"] for r in list_runs(conn)] == ["b", "a"]
+    assert len(load_run(conn, "a").steps) == 2
+    assert get_validations(conn, "a")["fund x"]["decision"] == "shortlist"
+    assert get_validations(conn, "b")["fund y"]["decision"] == "reject"
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    save_run(conn, _run("nc", datetime(2026, 7, 3, tzinfo=UTC), status="no_criteria"))
+    conn.close()
+
+    # A second open does not rebuild again.
+    conn = init_runs_db(path)
+    assert conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 3
+    conn.close()
