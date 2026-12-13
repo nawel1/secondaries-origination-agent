@@ -1,21 +1,21 @@
 lp,fund_name,initial_investment_date,commitment_musd,source_file,source_page,sample,rule,operf_fund_key,match_type,unsure,note
-WSIB,"Capital Resource Lenders III, L.P.",1996-06-28,30.0,wsib_2026Q2.pdf,6,random_shared,,,,,
-WSIB,"Capital Resource Partners IV, L.P.",1999-03-18,70.0,wsib_2026Q2.pdf,6,random_shared,,,,,
-WSIB,"Essex Woodlands Health Ventures Fund VI, L.P.",2004-02-23,25.0,wsib_2026Q2.pdf,7,random_shared,,,,,
-WSIB,"First Reserve Fund IX, L.P.",2001-04-09,100.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Fortress Investment Fund V, L.P.",2007-07-23,250.0,wsib_2026Q2.pdf,2,random_other,,,,,
-WSIB,"Fortress Investment Fund, L.P.",2000-01-12,200.0,wsib_2026Q2.pdf,4,random_other,,,,,
-WSIB,GTCR Fund XIV LP,2024-10-23,650.0,wsib_2026Q2.pdf,2,random_shared,,,,,
-WSIB,"HIPEP V-Asia Pacific and Rest of World Fund, L.P.",2006-05-09,75.0,wsib_2026Q2.pdf,6,random_other,,,,,
-WSIB,HarbourVest Int'l PEP IV - Direct Fund L.P.,2001-07-20,56.7,wsib_2026Q2.pdf,6,random_shared,,,,,
-WSIB,"KKR 2006 Fund, L.P.",2006-09-27,1500.0,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,"KSL Capital Partners II, L.P.",2006-04-13,100.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Materia Ventures, L.P.",1986-05-06,15.0,wsib_2026Q2.pdf,7,random_other,,,,,
-WSIB,"Nordic Capital V, L.P.",2003-08-04,102.629895,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Providence Equity Partners VIII, L.P.",2019-07-17,400.0,wsib_2026Q2.pdf,2,random_shared,,,,,
-WSIB,"Roark Capital Partners IV, L.P.",2016-07-01,175.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Sequoia Global Growth Fund III - Endurance Partners, L.P.",2018-06-11,350.0,wsib_2026Q2.pdf,5,random_other,,,,,
-WSIB,"TA XII, L.P.",2016-02-22,250.0,wsib_2026Q2.pdf,5,random_shared,,,,,
-WSIB,TPG Asia VIII,2023-09-01,150.0,wsib_2026Q2.pdf,2,random_shared,,,,,
-WSIB,"Tailwind Capital Partners Fund IV, L.P.",2025-08-15,138.8,wsib_2026Q2.pdf,5,random_shared,,,,,
-WSIB,"Welsh, Carson, Anderson & Stowe IX, L.P.",2000-07-10,300.0,wsib_2026Q2.pdf,2,random_other,,,,,
+WSIB,"Capital Resource Lenders III, L.P.",1996-06-28,30.0,wsib_2026Q2.pdf,6,random_shared,,none,,,Manager not held by OPERF.
+WSIB,"Capital Resource Partners IV, L.P.",1999-03-18,70.0,wsib_2026Q2.pdf,6,random_shared,,none,,,Manager not held by OPERF.
+WSIB,"Essex Woodlands Health Ventures Fund VI, L.P.",2004-02-23,25.0,wsib_2026Q2.pdf,7,random_shared,,essex woodlands health ventures fund vi,same,,Same name after cleanup; same year.
+WSIB,"First Reserve Fund IX, L.P.",2001-04-09,100.0,wsib_2026Q2.pdf,4,random_shared,,first reserve fund ix,same,,Same name after cleanup; same year.
+WSIB,"Fortress Investment Fund V, L.P.",2007-07-23,250.0,wsib_2026Q2.pdf,2,random_other,,none,,,Manager not held by OPERF.
+WSIB,"Fortress Investment Fund, L.P.",2000-01-12,200.0,wsib_2026Q2.pdf,4,random_other,,none,,,Manager not held by OPERF.
+WSIB,GTCR Fund XIV LP,2024-10-23,650.0,wsib_2026Q2.pdf,2,random_shared,,gtcr fund xiv,same,,Same name after cleanup; same year.
+WSIB,"HIPEP V-Asia Pacific and Rest of World Fund, L.P.",2006-05-09,75.0,wsib_2026Q2.pdf,6,random_other,,none,,,HIPEP is HarbourVest International PEP; OPERF holds PEP I to III but not V.
+WSIB,HarbourVest Int'l PEP IV - Direct Fund L.P.,2001-07-20,56.7,wsib_2026Q2.pdf,6,random_shared,,none,,,OPERF holds no International PEP IV; HarbourVest Partners IV is another series (1993).
+WSIB,"KKR 2006 Fund, L.P.",2006-09-27,1500.0,wsib_2026Q2.pdf,3,random_shared,,kkr 2006 fund,same,,Main fund; not the KKR 2006 Co-Investment Fund.
+WSIB,"KSL Capital Partners II, L.P.",2006-04-13,100.0,wsib_2026Q2.pdf,4,random_shared,,ksl capital partners ii,same,,Same name after cleanup; WSIB first investment one year after OPERF vintage.
+WSIB,"Materia Ventures, L.P.",1986-05-06,15.0,wsib_2026Q2.pdf,7,random_other,,none,,,Manager not held by OPERF.
+WSIB,"Nordic Capital V, L.P.",2003-08-04,102.629895,wsib_2026Q2.pdf,4,random_shared,,none,,,Same manager; OPERF holds Nordic Capital VIII but not V.
+WSIB,"Providence Equity Partners VIII, L.P.",2019-07-17,400.0,wsib_2026Q2.pdf,2,random_shared,,none,,,Same manager; OPERF holds Providence up to VII.
+WSIB,"Roark Capital Partners IV, L.P.",2016-07-01,175.0,wsib_2026Q2.pdf,4,random_shared,,roark capital partners iv,same,,Same name after cleanup; same year.
+WSIB,"Sequoia Global Growth Fund III - Endurance Partners, L.P.",2018-06-11,350.0,wsib_2026Q2.pdf,5,random_other,,none,,,Manager not held by OPERF.
+WSIB,"TA XII, L.P.",2016-02-22,250.0,wsib_2026Q2.pdf,5,random_shared,,none,,,Same manager; OPERF holds TA XIV-A and XV but not XII.
+WSIB,TPG Asia VIII,2023-09-01,150.0,wsib_2026Q2.pdf,2,random_shared,,none,,,Same manager; OPERF holds no fund of the TPG Asia series.
+WSIB,"Tailwind Capital Partners Fund IV, L.P.",2025-08-15,138.8,wsib_2026Q2.pdf,5,random_shared,,none,,,Same manager; OPERF holds Tailwind up to III.
+WSIB,"Welsh, Carson, Anderson & Stowe IX, L.P.",2000-07-10,300.0,wsib_2026Q2.pdf,2,random_other,,none,,,Manager not held by OPERF.
