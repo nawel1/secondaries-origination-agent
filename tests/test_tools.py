@@ -92,6 +92,21 @@ def test_filter_applies_every_criterion(conn):
     assert _candidates(conn, Mandate(vehicle_types=["secondaries"])) == []
 
 
+def test_filter_exclusions_remove_only_the_named_value(conn):
+    viii, x, usv, obrien = _candidates(conn, Mandate())
+    # GPE VIII and X are "global": kept when another region is excluded.
+    assert _candidates(conn, Mandate(exclude_regions=["north_america"])) == [viii, x, obrien]
+    assert _candidates(conn, Mandate(exclude_regions=["north_america", "global"])) == [obrien]
+    assert _candidates(conn, Mandate(exclude_strategies=["venture", "credit"])) == [viii, x]
+    assert _candidates(conn, Mandate(exclude_vehicle_types=["direct"])) == []
+    assert _candidates(conn, Mandate(exclude_vehicle_types=["secondaries"])) == [viii, x, usv, obrien]
+
+
+def test_filter_exclusion_combined_with_included_values(conn):
+    mandate = Mandate(strategies=["buyout", "credit"], exclude_regions=["europe"], vintage_min=2020)
+    assert _candidates(conn, mandate) == ["advent international gpe x"]
+
+
 def test_filter_older_report(conn):
     assert [r["nav_musd"] for r in _matching_rows(conn, Mandate(), Q1)] == [200.0]
 
@@ -195,6 +210,7 @@ def test_score_ties_sorted_by_nav_then_fund_key(big_conn):
     Mandate(age_min_years=10, age_max_years=12),
     Mandate(nav_min_musd=0.1, vintage_max=2015),
     Mandate(vehicle_types=["secondaries"]),
+    Mandate(exclude_regions=["north_america"], exclude_strategies=["credit"]),
 ])
 def test_every_matching_candidate_is_ranked(conn, mandate):
     result = score_positions(conn, mandate, top_n=50)

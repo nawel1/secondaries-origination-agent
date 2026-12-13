@@ -201,6 +201,12 @@
     Partners I and II were made after labelling, from the evaluation's own findings.
     Accuracy is computed on the raw model output, so it is unaffected (checked by
     re-running the evaluation).
+  - Exclusions ("outside North America", "except venture") are applied literally:
+  only funds labelled with the excluded value are removed. Each fund has a single
+  region label, so a "global" fund is kept even though it may invest partly in the
+  excluded region; the interface says so. The OPERF reports give no geographic
+  breakdown per fund. With look-through data (portfolio holdings or a commercial
+  database), mandates could set exposure limits as a share of NAV instead.
 
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?

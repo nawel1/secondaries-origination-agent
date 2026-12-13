@@ -139,3 +139,16 @@ def test_mandate_age_min_above_max_raises():
 def test_mandate_negative_age_raises():
     with pytest.raises(ValidationError):
         Mandate(age_min_years=-1)
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("strategies", "venture"), ("vehicle_types", "direct"), ("regions", "asia"),
+])
+def test_mandate_value_both_included_and_excluded_raises(field, value):
+    with pytest.raises(ValidationError, match=f"{field} both included and excluded"):
+        Mandate(**{field: [value], f"exclude_{field}": [value]})
+
+
+def test_mandate_different_values_included_and_excluded_is_valid():
+    m = Mandate(strategies=["buyout"], exclude_strategies=["credit"])
+    assert (m.strategies, m.exclude_strategies) == (["buyout"], ["credit"])

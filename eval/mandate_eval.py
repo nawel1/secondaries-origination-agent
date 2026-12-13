@@ -19,7 +19,8 @@ from src.schemas import Mandate
 
 INPUT_PATH = Path("data/eval/mandates.jsonl")
 RESULTS_DIR = Path("eval/results")
-SET_FIELDS = {"strategies", "vehicle_types", "regions"}
+SET_FIELDS = {"strategies", "vehicle_types", "regions",
+              "exclude_strategies", "exclude_vehicle_types", "exclude_regions"}
 UNSUPPORTED = "unsupported_criteria"
 FIELDS = [f for f in Mandate.model_fields if f != UNSUPPORTED] + [UNSUPPORTED]
 
@@ -142,6 +143,10 @@ def render_markdown(results: list[dict], model: str, prompt_version: str) -> str
     return "\n".join(lines)
 
 
+def report_path(model: str, prompt_path: Path, input_path: Path) -> Path:
+    return RESULTS_DIR / f"mandate_eval_{model}_{prompt_path.stem}_{input_path.stem}.md"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default=DEFAULT_MODEL)
@@ -156,7 +161,7 @@ def main() -> None:
         results.append(evaluate_case(case, client, args.model, args.prompt))
         print(f"#{case['id']}: {'pass' if results[-1]['ok'] else 'FAIL'}")
     report = render_markdown(results, args.model, args.prompt.stem)
-    out = RESULTS_DIR / f"mandate_eval_{args.model}_{args.prompt.stem}.md"
+    out = report_path(args.model, args.prompt, args.input)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(report, encoding="utf-8")
     print(f"\n{report}")

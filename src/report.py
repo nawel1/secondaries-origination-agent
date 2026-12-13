@@ -9,6 +9,11 @@ POSITION_FIELDS = ["manager", "region", "vintage", "nav_musd", "tvpi_computed", 
 DECISION_LABELS = {"undecided": "undecided", "shortlist": "keep", "reject": "drop"}
 
 
+def _region(region: str | None) -> str:
+    """'north_america' -> 'North America'."""
+    return (region or "").replace("_", " ").title()
+
+
 def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
     """(criteria applied by the search, criteria that could not be applied)."""
     if mandate is None:
@@ -26,12 +31,32 @@ def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
             applied.append(f"{label}: {value}")
     for label, values in [
         ("Strategies", mandate.strategies),
+        ("Strategies excluded", mandate.exclude_strategies),
         ("Vehicle types", mandate.vehicle_types),
-        ("Regions", mandate.regions),
+        ("Vehicle types excluded", mandate.exclude_vehicle_types),
+        ("Regions", [_region(r) for r in mandate.regions]),
+        ("Regions excluded", [_region(r) for r in mandate.exclude_regions]),
     ]:
         if values:
-            applied.append(f"{label}: {', '.join(values)}")
+            applied.append(f"{label}: {', '.join(values).replace('_', ' ')}")
     return applied, list(mandate.unsupported_criteria)
+
+
+def region_notes(mandate: Mandate | None) -> list[str]:
+    """Lines explaining how the region criteria were applied."""
+    if mandate is None:
+        return []
+    notes = []
+    if "other" in mandate.regions + mandate.exclude_regions:
+        notes.append('Region "Other" means Latin America in this portfolio.')
+    global_in = "global" not in mandate.exclude_regions and (
+        not mandate.regions or "global" in mandate.regions
+    )
+    if mandate.exclude_regions and global_in:
+        notes.append(
+            "Global funds are kept: they may have some exposure to the excluded regions."
+        )
+    return notes
 
 
 def corrected_label(fields: list[str]) -> str:
@@ -120,7 +145,7 @@ def shortlist_rows(rows: list[dict], validations: dict[str, dict]) -> list[dict]
             "#": r["rank"],
             "Fund": r["fund_name"] + (" (corrected)" if r["corrected_fields"] else ""),
             "Manager": r["manager"] or "",
-            "Region": (r["region"] or "").replace("_", " ").title(),
+            "Region": _region(r["region"]),
             "Vintage": r["vintage"],
             "NAV $M": r["nav_musd"],
             "TVPI": r["tvpi_computed"],
@@ -197,6 +222,8 @@ def export_markdown(run: AgentRun, validations: dict[str, dict]) -> str:
     lines = ["# Secondaries shortlist", "", "## Mandate", ""]
     lines += [f"> {line}" for line in run.mandate_text.splitlines()] + [""]
     lines += ["## Criteria applied", ""] + [f"- {c}" for c in applied or ["none"]] + [""]
+    for note in region_notes(run.mandate):
+        lines += [note, ""]
     lines += ["## Criteria not applied", ""] + [f"- {c}" for c in not_applied or ["none"]] + [""]
 
     lines += ["## Shortlisted funds", ""]

@@ -102,6 +102,15 @@ class Mandate(BaseModel):
         default_factory=list,
         description="Fund regions to consider. Empty means no filter.",
     )
+    exclude_strategies: list[Strategy] = Field(
+        default_factory=list, description="Fund strategies the buyer rules out."
+    )
+    exclude_vehicle_types: list[VehicleType] = Field(
+        default_factory=list, description="Fund vehicle types the buyer rules out."
+    )
+    exclude_regions: list[Region] = Field(
+        default_factory=list, description="Fund regions the buyer rules out."
+    )
     unsupported_criteria: list[str] = Field(
         default_factory=list,
         description="Criteria from the request that cannot be applied with the available data.",
@@ -127,6 +136,14 @@ class Mandate(BaseModel):
             and self.nav_min_musd > self.nav_max_musd
         ):
             raise ValueError("nav_min_musd is greater than nav_max_musd")
+        return self
+
+    @model_validator(mode="after")
+    def check_exclusions(self):
+        for field in ("strategies", "vehicle_types", "regions"):
+            both = set(getattr(self, field)) & set(getattr(self, f"exclude_{field}"))
+            if both:
+                raise ValueError(f"{field} both included and excluded: {sorted(both)}")
         return self
 
 

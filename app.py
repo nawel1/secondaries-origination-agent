@@ -16,6 +16,7 @@ from src.report import (
     export_markdown,
     plain,
     ranked_table,
+    region_notes,
     shortlist_rows,
     split_reasons,
 )
@@ -103,6 +104,8 @@ if run_id:
         st.subheader(f"{coverage(run)} · report {run.as_of}")
     applied, not_applied = criteria(run.mandate)
     st.markdown(plain(f"**Criteria applied:** {' · '.join(applied) or 'none'}"))
+    for note in region_notes(run.mandate):
+        st.markdown(note)
     if not_applied:
         st.warning(plain(f"**Not applied:** {' · '.join(not_applied)}"))
     shared, _ = split_reasons(rows)

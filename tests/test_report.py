@@ -1,5 +1,7 @@
 from datetime import UTC, date, datetime
 
+import pytest
+
 from src.agent import AgentRun, AgentStep
 from src.report import (
     DECISION_LABELS,
@@ -11,6 +13,7 @@ from src.report import (
     plain,
     ranked_table,
     ranking_markdown,
+    region_notes,
     shortlist_rows,
     split_reasons,
 )
@@ -143,6 +146,40 @@ def test_criteria_applied_and_not_applied():
     assert applied == ["Age at least (years): 10", "Strategies: buyout"]
     assert not_applied == ["no healthcare"]
     assert criteria(None) == ([], [])
+
+
+def test_criteria_show_exclusions_and_readable_labels():
+    applied, _ = criteria(Mandate(
+        strategies=["buyout"], exclude_strategies=["credit"],
+        vehicle_types=["fund_of_funds"], exclude_vehicle_types=["co_investment"],
+        regions=["europe", "global"], exclude_regions=["north_america"],
+    ))
+    assert applied == [
+        "Strategies: buyout", "Strategies excluded: credit",
+        "Vehicle types: fund of funds", "Vehicle types excluded: co investment",
+        "Regions: Europe, Global", "Regions excluded: North America",
+    ]
+
+
+KEPT = "Global funds are kept: they may have some exposure to the excluded regions."
+OTHER = 'Region "Other" means Latin America in this portfolio.'
+
+
+@pytest.mark.parametrize(("mandate", "notes"), [
+    (Mandate(exclude_regions=["north_america"]), [KEPT]),
+    (Mandate(regions=["global"], exclude_regions=["asia"]), [KEPT]),
+    (Mandate(exclude_regions=["asia", "global"]), []),  # global excluded by name
+    (Mandate(regions=["europe"], exclude_regions=["asia"]), []),  # global already out
+    (Mandate(regions=["other"]), [OTHER]),
+    (Mandate(exclude_regions=["other"]), [OTHER, KEPT]),
+    (Mandate(exclude_strategies=["other"]), []),  # strategy "other" is not a region
+    (Mandate(regions=["asia"]), []),
+    (None, []),
+])
+def test_region_notes_only_when_relevant(mandate, notes):
+    assert region_notes(mandate) == notes
+    md = export_markdown(_run([]).model_copy(update={"mandate": mandate}), {})
+    assert [n for n in (OTHER, KEPT) if n in md] == notes
 
 
 def test_export_markdown_with_shortlisted_funds():

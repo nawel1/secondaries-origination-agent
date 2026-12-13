@@ -1,12 +1,25 @@
+from pathlib import Path
 from types import SimpleNamespace
 
-from eval.mandate_eval import compare, evaluate_case, nearest_rank, render_markdown
+import pytest
+
+from eval.mandate_eval import (
+    FIELDS,
+    INPUT_PATH,
+    UNSUPPORTED,
+    compare,
+    evaluate_case,
+    load_cases,
+    nearest_rank,
+    render_markdown,
+    report_path,
+)
 from src.schemas import Mandate
 
 EMPTY = {
     "vintage_min": None, "vintage_max": None, "age_min_years": None, "age_max_years": None,
     "nav_min_musd": None, "nav_max_musd": None, "strategies": [], "vehicle_types": [],
-    "regions": [],
+    "regions": [], "exclude_strategies": [], "exclude_vehicle_types": [], "exclude_regions": [],
 }
 PRICES = {"test-model": (3.0, 15.0)}
 
@@ -61,6 +74,31 @@ def test_extra_filled_field_is_an_added_criterion():
     result = compare(expected, [], got)
     assert result["added"] == ["nav_min_musd", "unsupported_criteria"]
     assert set(result["diffs"]) == {"nav_min_musd", "unsupported_criteria"}
+
+
+def test_exclusions_are_compared_as_sets_and_invented_ones_reported():
+    expected = _expected(exclude_regions=["global", "asia"])
+    assert compare(expected, [], Mandate(exclude_regions=["asia", "global"]))["diffs"] == {}
+
+    result = compare(_expected(), [], Mandate(exclude_strategies=["venture"]))
+    assert set(result["diffs"]) == {"exclude_strategies"}
+    assert result["added"] == ["exclude_strategies"]
+
+
+@pytest.mark.parametrize("name", ["mandates.jsonl", "mandates_exclusions.jsonl"])
+def test_eval_cases_set_every_field_and_are_valid_mandates(name):
+    for case in load_cases(INPUT_PATH.with_name(name)):
+        # A field missing from "expected" would never be checked.
+        assert set(case["expected"]) == set(FIELDS) - {UNSUPPORTED}, case["id"]
+        Mandate(**case["expected"])
+
+
+def test_report_path_depends_on_model_prompt_and_input():
+    prompt = Path("prompts/mandate_v3.md")
+    names = [report_path("m", prompt, Path(f"data/eval/{name}.jsonl")).name
+             for name in ("mandates", "mandates_exclusions")]
+    assert names == ["mandate_eval_m_mandate_v3_mandates.md",
+                     "mandate_eval_m_mandate_v3_mandates_exclusions.md"]
 
 
 def test_parse_error_is_reported_not_raised():

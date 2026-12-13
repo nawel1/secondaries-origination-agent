@@ -36,14 +36,17 @@ def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> l
         if value is not None:
             where.append(condition)
             params.append(value)
-    for column, values in [
-        ("fp.strategy", mandate.strategies),
-        ("fp.vehicle_type", mandate.vehicle_types),
-        ("fp.region", mandate.regions),
+    for column, values, excluded in [
+        ("fp.strategy", mandate.strategies, mandate.exclude_strategies),
+        ("fp.vehicle_type", mandate.vehicle_types, mandate.exclude_vehicle_types),
+        ("fp.region", mandate.regions, mandate.exclude_regions),
     ]:
         if values:
             where.append(_in(column, values))
             params += values
+        if excluded:  # only the named values: a "global" fund is kept
+            where.append(f"NOT {_in(column, excluded)}")
+            params += excluded
 
     rows = conn.execute(
         "SELECT p.fund_key, p.fund_name, fl.vintage, fp.manager, fp.strategy, fp.vehicle_type, "

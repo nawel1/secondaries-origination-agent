@@ -149,6 +149,14 @@ def test_ranking_error_ends_the_run_before_any_model_call(conn):
     assert (run.input_tokens, run.output_tokens) == (100, 10)  # the parse still counts
 
 
+def test_mandate_with_only_an_exclusion_is_ranked(conn):
+    client = FakeClient(Mandate(exclude_regions=["asia"]),
+                        [_response([_text("Done.")], "end_turn")])
+    run = _run(client, conn)
+    assert run.status == "ok"
+    assert run.steps[0].output["total_candidates"] == 1
+
+
 def test_table_and_export_read_the_ranking_step(conn):
     run = _run(FakeClient(BUYOUT, [_response([_text("Done.")], "end_turn")]), conn)
     [row] = ranked_table(run)
@@ -256,14 +264,15 @@ def test_parse_mandate_uses_the_given_prompt(tmp_path):
 
     assert calls[0]["system"] == "Test mandate prompt."
     assert calls[1]["system"].startswith("# Role")
-    assert "Exclusions" in calls[1]["system"]  # default is mandate_v2
+    assert "exclude_regions" in calls[1]["system"]  # default is mandate_v3
 
 
 # One valid value per filter field; a new Mandate field fails here until it is added.
 FILTER_VALUES = {
     "vintage_min": 2010, "vintage_max": 2015, "age_min_years": 5, "age_max_years": 10,
     "nav_min_musd": 1.0, "nav_max_musd": 50.0, "strategies": ["buyout"],
-    "vehicle_types": ["direct"], "regions": ["global"],
+    "vehicle_types": ["direct"], "regions": ["global"], "exclude_strategies": ["venture"],
+    "exclude_vehicle_types": ["secondaries"], "exclude_regions": ["asia"],
 }
 
 
