@@ -119,7 +119,51 @@
   of 0.0 in the previous report, so it was not a candidate and no score could rank it.
   The score evaluation therefore uses 17 sales in 4 decisions.
  
+## WSIB private equity reports (second LP)
+- Washington State Investment Board, "Private Equity Portfolio - Overview by Strategy", prepared
+  by Hamilton Lane. Files: data/raw/wsib/wsib_YYYYQn.pdf. Only Q2 2026 is loaded
+  (WSIB_PATHS in scripts/build_db.py); Q2 2024, Q2 2025 and Q4 2025 were only read as a test.
+- WSIB is used to show which OPERF funds it also holds. It is never ranked: its rows are in
+  other_lp_positions, not in positions.
+- Seven pages: page 1 is text, pages 2 to 7 are one table ("Performance Summary By Strategy").
+- Columns: Investment Name, Initial Investment Date, Capital Committed, Paid-in Capital (A),
+  Unfunded Commitment, Current Market Value (B), Capital Distributed (C), Total Value (B+C),
+  Total Value Multiple (B+C)/A, Gain Since Inception, Net IRR.
+- Units: whole dollars (converted to millions by the code); the multiple has one decimal.
+- 11 sections, each with a subtotal, then a portfolio total. Some are not equity (Distressed
+  Debt, Mezzanine, Real Estate - Debt).
+- Q2 2026: 481 funds, 250 with a positive market value, 228 at zero (some from the 1980s).
+- Values are as of the report date. Page 1 mentions "a quarter lag", but for 46 funds held by
+  both LPs, market value / paid-in is within 1% of OPERF's June 2026 figure for 29 funds, and
+  of its March 2026 figure for 9. Funds first bought in April-June 2026 already have a value.
+  The lag is a publication delay.
+
+### Traps
+- The column headers come out scrambled, and the first section heading carries hidden text.
+- Growth Equity continues on the next page without repeating its heading. "Special Situation"
+  ends with "Subtotal Special Situations".
+- The initial investment date is not a vintage: it is usually the same year or one year later,
+  sometimes two. Public Pension Capital (evergreen) is 2014 for OPERF and 2026 for WSIB.
+- "N/A" as date: committed, nothing invested yet (11 funds). Spark Capital IX has a date after
+  the report date and nothing paid in.
+- Zero is "-" or "0". Negative amounts are in parentheses, a negative multiple is "-0.1x".
+- IRR can be printed as "> 100%" (TPG Partners X, Q4 2025): stored as null, with a note.
+- The Mezzanine and Real Estate - Debt subtotals print the gain with cents before Q2 2026.
+- One fund can have several rows: "Second Commitment", "Secondary Purchase", "WSIB Secondary".
+- Names that mislead: "Pathway Portfolio" is a fund, not a total; "Evergreen I" to "IV" are
+  funds of the Venture Capital section, not evergreen vehicles. There is no marker for a fund sold on the secondary market.
+- Capital distributed includes recallable capital (footnote 1), and the multiple is not net of it.
+
+### Funds renamed by WSIB between reports (for when older reports are loaded)
+Same investment date and commitment before and after:
+- Trident VII, VIII, IX, X -> Stone Point Fund VII, VIII, IX, X (Q2 2025 -> Q4 2025)
+- Menlo Special Opportunities Fund III -> Menlo Inflection III (Q2 2024 -> Q2 2025)
+- KKR European Fund III and V, "L.P. - USD" -> "L.P." (Q4 2025 -> Q2 2026)
+
 ## Extraction
+- OPERF is read by Claude (src/extract.py), WSIB by a parser (src/wsib.py): its table is regular
+  enough for code, and the printed subtotals prove that no row is lost. Both return Position
+  records, and the checks below run on those records.
 - pdfplumber keeps each table row on one text line, with asterisks and "n.m." preserved.
   Page text (not images) is sent to Claude.
 - Prompt extract_v1, model claude-sonnet-5-5.
@@ -147,9 +191,12 @@
     Partners II, CVC Capital Partners VII, Roark Capital Partners IV, TPG Partners VIII).
     Near 1, a 0.005 rounding of TVPI moves the implied R by several millions, so R slightly
     exceeds distributions. Kept as to_review.
-- Report totals: the sums of the extracted Q1 2021 positions match the printed totals
-  (commitment 53,898.1, contributed 49,779.6 vs 49,779.4, distributed 59,145.9,
-  NAV 23,272.2 vs 23,271.9). The gaps are rounding on 387 rows.
+- Report totals (check_totals): the rows must sum to each printed total, with a tolerance of
+  half the last printed digit per summed row (OPERF $0.05M, WSIB $0.50).
+  - OPERF: the 22 reports match their portfolio total, gaps of at most $1.2M. The tolerance
+    is about $20M for 400 rows, so a smaller error would pass. A mismatch prints a warning.
+  - WSIB: every subtotal and total of the 4 reports read matches, gaps of at most $9. Any
+    failed check stops the build before the database is touched.
 - contributed_above_commitment is informational: common and normal in private equity.
 - In Q1 2024 to Q2 2026: 51 rows to review, all with a negative NAV.
  

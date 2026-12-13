@@ -19,6 +19,7 @@ DROP TABLE IF EXISTS rejected_rows;
 DROP TABLE IF EXISTS allocation;
 DROP TABLE IF EXISTS extraction_runs;
 DROP TABLE IF EXISTS fund_profiles;
+DROP TABLE IF EXISTS other_lp_positions;
 
 CREATE TABLE source_pages (
     source_file TEXT NOT NULL,
@@ -47,6 +48,27 @@ CREATE TABLE positions (
     source_page INTEGER NOT NULL,
     flags TEXT NOT NULL,
     check_status TEXT NOT NULL CHECK (check_status IN ('ok', 'to_review'))
+);
+
+-- Positions of other LPs (WSIB). Kept apart: only "positions" (OPERF) is ever ranked.
+CREATE TABLE other_lp_positions (
+    id INTEGER PRIMARY KEY,
+    lp TEXT NOT NULL,
+    fund_name TEXT NOT NULL,
+    initial_investment_date TEXT,
+    section TEXT,
+    commitment_musd REAL NOT NULL,
+    contributed_musd REAL NOT NULL,
+    unfunded_musd REAL,
+    distributed_musd REAL NOT NULL,
+    nav_musd REAL NOT NULL,
+    tvpi_reported REAL,
+    irr_reported_pct REAL,
+    note TEXT,
+    as_of TEXT NOT NULL,
+    source_file TEXT NOT NULL,
+    source_page INTEGER NOT NULL,
+    UNIQUE (lp, as_of, fund_name)
 );
 
 CREATE TABLE rejected_rows (
@@ -132,11 +154,24 @@ def needs_review(flags: list[str]) -> bool:
     return bool(set(flags) - INFORMATIONAL_FLAGS)
 
 
+def insert_other_lp_position(conn: sqlite3.Connection, position: Position) -> None:
+    """Insert one position of another LP than OPERF."""
+    if position.lp == "OPERF":
+        raise ValueError("OPERF positions go to the positions table")
+    row = position.model_dump(mode="json", exclude={"vintage", "sold_secondary"})
+    columns = ", ".join(row)
+    placeholders = ", ".join(f":{name}" for name in row)
+    conn.execute(f"INSERT INTO other_lp_positions ({columns}) VALUES ({placeholders})", row)
+
+
 def insert_position(
     conn: sqlite3.Connection, position: Position, flags: list[str]
 ) -> None:
-    """Insert one position; check_status is 'to_review' if needs_review(flags)."""
-    row = position.model_dump(mode="json")
+    """Insert one OPERF position; check_status is 'to_review' if needs_review(flags)."""
+    if position.lp != "OPERF":  # everything in this table can be ranked
+        raise ValueError(f"{position.lp} positions go to other_lp_positions")
+    row = position.model_dump(mode="json", exclude={
+        "lp", "initial_investment_date", "section", "unfunded_musd", "note"})
     row["fund_key"] = fund_key(position.fund_name)
     row["sold_secondary"] = int(position.sold_secondary)
     row["flags"] = json.dumps(flags)

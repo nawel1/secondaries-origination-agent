@@ -1,16 +1,20 @@
 # Secondaries Origination Agent
 
 Origination agent for LP-led secondaries, built on the public quarterly private equity
-reports of the Oregon Public Employees Retirement Fund (OPERF). Source data notes:
-docs/data_notes.md.
+reports of the Oregon Public Employees Retirement Fund (OPERF). A second LP, the Washington
+State Investment Board (WSIB), only shows which of these funds it also holds. Source data
+notes: docs/data_notes.md.
 
 ## Stack
 Python 3.11 on Windows (PowerShell), anthropic, pydantic, pdfplumber, SQLite, Streamlit,
 pytest, ruff. Run scripts as modules from the repo root: `python -m scripts.run_agent`.
 
 ## Architecture
-PDF -> extraction (Claude) -> checks -> data/portfolio.db -> classification (+ corrections)
+PDF -> extraction -> checks -> data/portfolio.db -> classification (+ corrections)
 -> rule-based score -> agent -> Streamlit UI with human validation.
+One extraction function per source, both returning Position records: Claude for OPERF
+(src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
+OPERF rows go to the positions table, the only one ranked; WSIB rows to other_lp_positions.
 The code parses the mandate, ranks every candidate (score_positions) and passes the
 ranking to the model, whose only tool is get_manager_history. Runs and decisions are
 stored in data/runs.db.
@@ -29,8 +33,9 @@ classify_v2), mandate_v4, agent_v4.
   in config/allocation.csv instead. Amounts in millions of USD (_musd).
 - Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv,
   renames in config/fund_aliases.csv. The agent's tools open portfolio.db read-only.
-- Adding a quarter: add its row to config/allocation.csv, then build_db, classify_funds,
-  build_db.
+- Adding an OPERF quarter: add its row to config/allocation.csv, then build_db,
+  classify_funds, build_db. Adding a WSIB report: add it to WSIB_PATHS in scripts/build_db.py,
+  then build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.
 - IRR is never used in the score. Use the computed TVPI, never the printed one.
 - The API key comes only from ANTHROPIC_API_KEY. No API calls in tests.

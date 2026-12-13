@@ -46,8 +46,14 @@ class PositionRow(BaseModel):
 
 
 class Position(PositionRow):
-    """Oregon's position in one fund, as of one quarterly report."""
+    """One LP's position in one fund, as of one report. Same record for every source."""
 
+    lp: Literal["OPERF", "WSIB"] = "OPERF"
+    vintage: int | None = Field(None, ge=1980, description="Null for WSIB, which prints none.")
+    initial_investment_date: date | None = Field(None, description="WSIB only; not a vintage.")
+    section: str | None = Field(None, description="Strategy heading of the report (WSIB).")
+    unfunded_musd: float | None = None
+    note: str | None = Field(None, description="What the numeric fields cannot express.")
     as_of: date = Field(description="Report date from the 'As of' header.")
     source_file: str = Field(min_length=1, description="Source PDF file name.")
     source_page: int = Field(
@@ -56,11 +62,26 @@ class Position(PositionRow):
 
     @model_validator(mode="after")
     def vintage_not_after_report(self):
+        if self.vintage is None:
+            if self.lp == "OPERF":
+                raise ValueError("an OPERF position needs a vintage")
+            return self
         if self.vintage > self.as_of.year + 1:
             raise ValueError(
                 f"vintage {self.vintage} is too far after the report date {self.as_of}"
             )
         return self
+
+
+class PrintedTotal(BaseModel):
+    """A total printed in a report, to check the sum of the extracted rows."""
+
+    section: str | None = Field(None, description="Null for the whole portfolio.")
+    commitment_musd: float
+    contributed_musd: float
+    distributed_musd: float
+    nav_musd: float
+    unfunded_musd: float | None = None
 
 
 class ExtractedPage(BaseModel):

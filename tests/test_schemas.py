@@ -152,3 +152,9 @@ def test_mandate_value_both_included_and_excluded_raises(field, value):
 def test_mandate_different_values_included_and_excluded_is_valid():
     m = Mandate(strategies=["buyout"], exclude_strategies=["credit"])
     assert (m.strategies, m.exclude_strategies) == (["buyout"], ["credit"])
+
+
+def test_only_operf_positions_need_a_vintage():
+    with pytest.raises(ValidationError, match="needs a vintage"):
+        _position(vintage=None)
+    assert _position(lp="WSIB", vintage=None).vintage is None

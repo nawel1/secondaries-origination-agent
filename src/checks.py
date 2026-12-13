@@ -1,24 +1,28 @@
-"""Data quality checks: flag suspicious rows, never reject them."""
+"""Data quality checks, the same for every source: they only read Position records."""
 
 import re
 from datetime import date
 from pathlib import Path
 
-from src.schemas import Position, ReportPage
+from src.schemas import Position, PrintedTotal, ReportPage
 
 # A fund row starts with an optional "*" (sold) or "#" marker, then a 4-digit vintage and a space.
 FUND_ROW_RE = re.compile(r"^[*#]?\s*\d{4}\s", re.MULTILINE)
 QUARTER_END = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
-ROUNDING = 0.05  # amounts are rounded to 0.1
-TVPI_ROUNDING = 0.005  # TVPI is rounded to 0.01
+# Half of the last printed digit: amounts in $M, then the multiple.
+ROUNDING = {"OPERF": 0.05, "WSIB": 0.5e-6}  # printed to $0.1M and to $1
+TVPI_ROUNDING = {"OPERF": 0.005, "WSIB": 0.05}
+TOTAL_FIELDS = ("commitment_musd", "contributed_musd", "distributed_musd", "nav_musd",
+                "unfunded_musd")
 
 
 def tvpi_range(position: Position) -> tuple[float, float]:
     """Lowest and highest TVPI compatible with the rounded amounts."""
     value = position.distributed_musd + position.nav_musd
-    low = (value - 2 * ROUNDING) / (position.contributed_musd + ROUNDING)
-    high = (value + 2 * ROUNDING) / (position.contributed_musd - ROUNDING)
-    return low - TVPI_ROUNDING, high + TVPI_ROUNDING
+    rounding, tvpi_rounding = ROUNDING[position.lp], TVPI_ROUNDING[position.lp]
+    low = (value - 2 * rounding) / (position.contributed_musd + rounding)
+    high = (value + 2 * rounding) / (position.contributed_musd - rounding)
+    return low - tvpi_rounding, high + tvpi_rounding
 
 
 def implied_roc(position: Position) -> float:
@@ -30,18 +34,21 @@ def implied_roc(position: Position) -> float:
 
 
 def roc_explains_tvpi(position: Position) -> bool:
-    """True if a plausible R (0 to min(C, D), with rounding) explains the reported TVPI."""
-    if position.tvpi_reported == 1:
+    """True if a plausible R (0 to min(C, D), with rounding) explains the reported TVPI.
+
+    Only OPERF computes its multiple net of recallable capital.
+    """
+    if position.lp != "OPERF" or position.tvpi_reported == 1:
         return False
     roc = implied_roc(position)
     limit = min(position.contributed_musd, position.distributed_musd)
-    return -ROUNDING <= roc <= limit + ROUNDING
+    return -ROUNDING[position.lp] <= roc <= limit + ROUNDING[position.lp]
 
 
 def check_position(position: Position) -> list[str]:
     """Return the flags for one position (empty list if nothing is suspicious)."""
     flags: list[str] = []
-    if position.tvpi_reported is not None and position.contributed_musd > ROUNDING:
+    if position.tvpi_reported is not None and position.contributed_musd > ROUNDING[position.lp]:
         low, high = tvpi_range(position)
         in_range = low <= position.tvpi_reported <= high
         if not in_range and not roc_explains_tvpi(position):
@@ -53,9 +60,29 @@ def check_position(position: Position) -> list[str]:
     return flags
 
 
-def count_fund_rows(page: ReportPage) -> int:
+def check_totals(positions: list[Position], totals: list[PrintedTotal]) -> list[str]:
+    """One message per printed total that the sum of its rows misses.
+
+    Tolerance: the rounding of each summed row and of the total itself.
+    """
+    messages = []
+    for total in totals:
+        rows = [p for p in positions if total.section in (None, p.section)]
+        tolerance = (len(rows) + 1) * (ROUNDING[rows[0].lp] if rows else 0)
+        for field in TOTAL_FIELDS:
+            printed = getattr(total, field)
+            if printed is None:
+                continue
+            summed = sum(getattr(p, field) for p in rows)
+            if abs(summed - printed) > tolerance:
+                messages.append(f"{total.section or 'portfolio'} {field}: rows sum to "
+                                f"{summed:,.6f}, printed {printed:,.6f}")
+    return messages
+
+
+def count_fund_rows(page: ReportPage, row_re: re.Pattern = FUND_ROW_RE) -> int:
     """Count fund rows in the raw page text."""
-    return len(FUND_ROW_RE.findall(page.text))
+    return len(row_re.findall(page.text))
 
 
 def expected_as_of(source_file: str) -> date:

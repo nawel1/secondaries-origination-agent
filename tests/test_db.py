@@ -2,10 +2,13 @@ import json
 import sqlite3
 from datetime import date
 
+import pytest
+
 from src.db import (
     create_schema,
     insert_allocation,
     insert_fund_profile,
+    insert_other_lp_position,
     insert_position,
     read_scoring_inputs,
     report_dates,
@@ -132,3 +135,21 @@ def test_report_dates_distinct_newest_first():
     for as_of in [date(2026, 3, 31), date(2026, 6, 30), date(2026, 3, 31)]:
         insert_position(conn, make_position(as_of=as_of), [])
     assert report_dates(conn) == [date(2026, 6, 30), date(2026, 3, 31)]
+
+
+def test_each_lp_goes_to_its_own_table():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    operf = make_position()
+    wsib = make_position(lp="WSIB", vintage=None, initial_investment_date=date(2022, 9, 26),
+                         section="Growth Equity", unfunded_musd=60.4)
+    insert_position(conn, operf, [])
+    insert_other_lp_position(conn, wsib)
+    assert conn.execute("SELECT COUNT(*) FROM fund_latest").fetchone()[0] == 1
+    row = conn.execute("SELECT lp, initial_investment_date, nav_musd FROM other_lp_positions")
+    assert row.fetchall() == [("WSIB", "2022-09-26", 246.5)]
+
+    with pytest.raises(ValueError, match="other_lp_positions"):
+        insert_position(conn, wsib, [])
+    with pytest.raises(ValueError, match="positions table"):
+        insert_other_lp_position(conn, operf)

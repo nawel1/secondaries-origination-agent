@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.extract import MAX_TOKENS, extract_page_with_usage, make_client
+from src.extract import MAX_TOKENS, extract_page_with_usage, make_client, operf_totals
 from src.schemas import ExtractedPage, PositionRow, ReportPage
 
 PROMPT = "Extract fund rows."
@@ -117,3 +117,13 @@ def test_make_client_sets_retries_and_timeout(monkeypatch):
     client = make_client()
     assert client.max_retries == 3
     assert client.timeout == 60.0
+
+
+@pytest.mark.parametrize("line", [
+    "Total $65,787.1 $66,293.2 $82,791.3 $24,732.4 1.62x 15.1%",
+    "Totals: Total $65,787.1 $66,293.2 $82,791.3 $24,732.4 1.62x 15.1%",
+])
+def test_operf_portfolio_total(line):
+    page = _page().model_copy(update={"text": f"2020 Fund A $1.0\n{line}\n* Fund sold"})
+    [total] = operf_totals([_page(), page])
+    assert (total.section, total.commitment_musd, total.nav_musd) == (None, 65787.1, 24732.4)

@@ -1,4 +1,4 @@
-"""Build data/portfolio.db from every quarterly report in data/raw/.
+"""Build data/portfolio.db from the OPERF reports in data/raw/ and the WSIB reports listed below.
 
 Run from the project root: python -m scripts.build_db
 """
@@ -9,24 +9,33 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-from src.checks import check_position, count_fund_rows, expected_as_of
+from src.checks import check_position, check_totals, count_fund_rows, expected_as_of
 from src.classify import CACHE_PATH as PROFILES_CACHE_PATH
 from src.db import (
     create_schema,
     insert_allocation,
     insert_extraction_run,
     insert_fund_profile,
+    insert_other_lp_position,
     insert_position,
     insert_rejected_row,
     insert_source_page,
     needs_review,
 )
-from src.extract import DEFAULT_MODEL, extract_page_with_usage, load_prompt, make_client
+from src.extract import (
+    DEFAULT_MODEL,
+    extract_page_with_usage,
+    load_prompt,
+    make_client,
+    operf_totals,
+)
 from src.ingest import read_pages
 from src.profiles import apply_corrections, corrected_fields
 from src.schemas import FundProfile, Position, ReportPage
+from src.wsib import WSIB_ROW_RE, extract_wsib
 
 RAW_DIR = Path("data/raw")
+WSIB_PATHS = [Path("data/raw/wsib/wsib_2026Q2.pdf")]
 INTERIM_DIR = Path("data/interim")
 DB_PATH = Path("data/portfolio.db")
 PROMPT_PATH = Path("prompts/extract_v1.md")
@@ -87,7 +96,8 @@ def load_report(conn: sqlite3.Connection, pdf_path: Path, model: str) -> None:
     pages = read_pages(pdf_path)
     cache, was_cached = load_or_extract(pdf_path, pages, model)
     cached_by_page = {c["page_number"]: c for c in cache["pages"]}
-    n_positions = n_rejected = n_review = tokens_in = tokens_out = 0
+    n_rejected = n_review = tokens_in = tokens_out = 0
+    all_positions: list[Position] = []
 
     for page in pages:
         cached = cached_by_page[page.page_number]
@@ -101,7 +111,7 @@ def load_report(conn: sqlite3.Connection, pdf_path: Path, model: str) -> None:
             n_review += needs_review(flags)
         for r in cached["rejected"]:
             insert_rejected_row(conn, page.source_file, page.page_number, r["row"], r["error"])
-        n_positions += len(positions)
+        all_positions += positions
         n_rejected += len(cached["rejected"])
         tokens_in += cached["input_tokens"]
         tokens_out += cached["output_tokens"]
@@ -112,9 +122,32 @@ def load_report(conn: sqlite3.Connection, pdf_path: Path, model: str) -> None:
     )
     tokens = "cached" if was_cached else f"{tokens_in} in / {tokens_out} out tokens"
     print(
-        f"{pdf_path.name}: {n_positions} positions, {n_rejected} rejected, "
+        f"{pdf_path.name}: {len(all_positions)} positions, {n_rejected} rejected, "
         f"{n_review} to_review, {tokens}"
     )
+    totals = operf_totals(pages)
+    for message in check_totals(all_positions, totals) if totals else ["no printed total found"]:
+        print(f"  WARNING {pdf_path.name}: {message}")
+
+
+def read_wsib(pdf_path: Path) -> tuple[list[ReportPage], list[Position]]:
+    """Parse and check one WSIB report; raise ValueError if anything is wrong.
+
+    The parser is free to rerun, so unlike OPERF nothing is kept for review.
+    """
+    pages = read_pages(pdf_path)
+    positions, totals = extract_wsib(pages)
+    problems = check_totals(positions, totals)
+    for page in pages:
+        n_rows = sum(p.source_page == page.page_number for p in positions)
+        rows_in_text = count_fund_rows(page, WSIB_ROW_RE)
+        if n_rows or rows_in_text:
+            problems += [f"p.{page.page_number}: {f}" for f in page_flags(page, rows_in_text, n_rows)]
+    problems += [f"{p.fund_name}: tvpi_mismatch" for p in positions
+                 if "tvpi_mismatch" in check_position(p)]
+    if problems:
+        raise ValueError(f"{pdf_path.name}:\n" + "\n".join(problems))
+    return pages, positions
 
 
 def check_allocation_dates(pdf_paths: list[Path], csv_path: Path) -> None:
@@ -173,12 +206,21 @@ def load_fund_profiles(
 
 def main() -> None:
     pdf_paths = sorted(RAW_DIR.glob("*.pdf"))
-    check_allocation_dates(pdf_paths, ALLOCATION_PATH)  # before any API call or table drop
+    # Before any API call or table drop:
+    check_allocation_dates(pdf_paths, ALLOCATION_PATH)
+    wsib_reports = [read_wsib(path) for path in WSIB_PATHS]
     conn = sqlite3.connect(DB_PATH)
     with conn:
         create_schema(conn)
         for pdf_path in pdf_paths:
             load_report(conn, pdf_path, DEFAULT_MODEL)
+        for pages, positions in wsib_reports:
+            for page in pages:
+                n_rows = sum(p.source_page == page.page_number for p in positions)
+                insert_source_page(conn, page, n_rows, n_rows)
+            for position in positions:
+                insert_other_lp_position(conn, position)
+            print(f"{pages[0].source_file}: {len(positions)} positions, totals match")
         apply_fund_aliases(conn, ALIASES_PATH)
         load_fund_profiles(conn, PROFILES_CACHE_PATH, CORRECTIONS_PATH)
         load_allocation(conn, ALLOCATION_PATH)
