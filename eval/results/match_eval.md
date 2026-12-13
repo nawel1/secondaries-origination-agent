@@ -44,3 +44,21 @@ Hand labels vs match_v1 (claude-sonnet-5-5) and the code, before any manual corr
 | Code only | Apax VIII | apax viii usd parallel_vehicle | none (left to Claude) |
 | Code only | HarbourVest International PEP II - Partnership Fund, L.P. | harbourvest international pep ii same | none (left to Claude) |
 | Code + Claude | HarbourVest International PEP II - Partnership Fund, L.P. | harbourvest international pep ii same | none |
+
+## Held-out sheet (blind)
+
+20 funds (0 unsure, left out), 6 held by OPERF. The right fund is among the candidates for 6/6 (100%). In production the code decides 20 of them and Claude 0.
+
+### All (20 funds)
+
+| | Code only | Claude only | Code + Claude |
+|---|---|---|---|
+| Precision (matches that are right) | 6/6 (100%) | 6/6 (100%) | 6/6 (100%) |
+| Recall (held funds that are found) | 6/6 (100%) | 6/6 (100%) | 6/6 (100%) |
+| Matched to another fund | 0 | 0 | 0 |
+| Matched, but OPERF does not hold it | 0 | 0 | 0 |
+| Match type, when the fund is right | 6/6 (100%) | 6/6 (100%) | 6/6 (100%) |
+
+### Errors
+
+none
