@@ -20,6 +20,7 @@ DROP TABLE IF EXISTS allocation;
 DROP TABLE IF EXISTS extraction_runs;
 DROP TABLE IF EXISTS fund_profiles;
 DROP TABLE IF EXISTS other_lp_positions;
+DROP TABLE IF EXISTS fund_matches;
 
 CREATE TABLE source_pages (
     source_file TEXT NOT NULL,
@@ -69,6 +70,20 @@ CREATE TABLE other_lp_positions (
     source_file TEXT NOT NULL,
     source_page INTEGER NOT NULL,
     UNIQUE (lp, as_of, fund_name)
+);
+
+-- OPERF fund of each fund of another LP. fund_key is null when OPERF does not hold it;
+-- a fund still to be matched has no row.
+CREATE TABLE fund_matches (
+    lp TEXT NOT NULL,
+    fund_name TEXT NOT NULL,
+    fund_key TEXT,
+    match_type TEXT CHECK (match_type IN ('same', 'parallel_vehicle')),
+    confidence TEXT,
+    method TEXT NOT NULL CHECK (method IN ('code', 'claude', 'manual')),
+    reason TEXT,
+    PRIMARY KEY (lp, fund_name),
+    CHECK ((fund_key IS NULL) = (match_type IS NULL))
 );
 
 CREATE TABLE rejected_rows (
@@ -162,6 +177,14 @@ def insert_other_lp_position(conn: sqlite3.Connection, position: Position) -> No
     columns = ", ".join(row)
     placeholders = ", ".join(f":{name}" for name in row)
     conn.execute(f"INSERT INTO other_lp_positions ({columns}) VALUES ({placeholders})", row)
+
+
+def insert_fund_match(conn: sqlite3.Connection, row: dict) -> None:
+    conn.execute(
+        "INSERT INTO fund_matches VALUES "
+        "(:lp, :fund_name, :fund_key, :match_type, :confidence, :method, :reason)",
+        row,
+    )
 
 
 def insert_position(

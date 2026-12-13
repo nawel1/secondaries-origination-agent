@@ -2,7 +2,14 @@ from collections import Counter
 
 import pytest
 
-from eval.make_match_sheet import COLUMNS, NOT_BLIND, RULES, first_word, pick_rows
+from eval.make_match_sheet import (
+    COLUMNS,
+    NOT_BLIND,
+    RULES,
+    first_word,
+    pick_held_out,
+    pick_rows,
+)
 
 HARD = {
     "vehicle_letter": "Acme Fund VII-{}, L.P.", "ordinal_word": "Acme {} Sixth Fund",
@@ -61,3 +68,16 @@ def test_no_number_rule(name, no_number):
 def test_first_word():
     assert first_word("The Eighth Cinven Fund") == "eighth"
     assert first_word("KKR Asian Fund, L.P.") == "kkr"
+
+
+def test_held_out_sheet_leaves_out_every_fund_already_seen():
+    rows = _rows() + [{**_rows()[0], "fund_name": n} for n in
+                      ("Cinven Fund", "Acme Labelled", "Acme Left To Claude")]
+    words = {"acme", "stone", "evergreen", "cinven"}
+    excluded = {"Acme Labelled", "Acme Left To Claude"}
+    picked = pick_held_out(rows, words, excluded)
+    names = {r["fund_name"] for r in picked}
+    assert Counter(r["sample"] for r in picked) == {"random_shared": 14, "random_other": 6}
+    assert not names & (excluded | {"Cinven Fund", "Stone Point Fund IX, L.P."})
+    assert all(list(r) == COLUMNS and r["operf_fund_key"] == "" for r in picked)
+    assert picked == pick_held_out(rows, words, excluded)

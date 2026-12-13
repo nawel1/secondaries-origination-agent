@@ -15,11 +15,13 @@ PDF -> extraction -> checks -> data/portfolio.db -> classification (+ correction
 One extraction function per source, both returning Position records: Claude for OPERF
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
 OPERF rows go to the positions table, the only one ranked; WSIB rows to other_lp_positions.
+fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,
+then identical names in code, then Claude among the candidates the code proposes.
 The code parses the mandate, ranks every candidate (score_positions) and passes the
 ranking to the model, whose only tool is get_manager_history. Runs and decisions are
 stored in data/runs.db.
 Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
-classify_v2), mandate_v4, agent_v4.
+classify_v2), match_v1, mandate_v4, agent_v4.
 
 ## Rules
 - The LLM extracts, classifies and explains. Code computes and ranks. The model may
@@ -31,11 +33,12 @@ classify_v2), mandate_v4, agent_v4.
   its page when there is one.
 - Every extracted value keeps its source file and page. The allocation has a source URL
   in config/allocation.csv instead. Amounts in millions of USD (_musd).
-- Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv,
-  renames in config/fund_aliases.csv. The agent's tools open portfolio.db read-only.
+- Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv
+  and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv. The agent's
+  tools open portfolio.db read-only.
 - Adding an OPERF quarter: add its row to config/allocation.csv, then build_db,
   classify_funds, build_db. Adding a WSIB report: add it to WSIB_PATHS in scripts/build_db.py,
-  then build_db.
+  then build_db. In both cases, if build_db warns about funds to match: match_funds, build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.
 - IRR is never used in the score. Use the computed TVPI, never the printed one.
 - The API key comes only from ANTHROPIC_API_KEY. No API calls in tests.

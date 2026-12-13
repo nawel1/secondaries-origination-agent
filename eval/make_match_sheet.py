@@ -1,10 +1,13 @@
-"""Write a blank labelling sheet for the WSIB -> OPERF fund matching evaluation.
+"""Write the blank labelling sheets for the WSIB -> OPERF fund matching evaluation.
 
-Rows are drawn from the WSIB names alone, before any matching code is written. The sheet shows
-no candidate; match_operf_funds.csv lists every OPERF fund, to copy the right fund_key.
-Run from the project root: python -m eval.make_match_sheet
+First sheet: rows drawn from the WSIB names alone, before any matching code was written.
+Held-out sheet (--held-out): 20 other funds, drawn once the code and the prompt are frozen.
+The sheets show no candidate; match_operf_funds.csv lists every OPERF fund, to copy the right
+fund_key.
+Run from the project root: python -m eval.make_match_sheet [--held-out]
 """
 
+import argparse
 import csv
 import random
 import re
@@ -13,12 +16,15 @@ from pathlib import Path
 
 from eval.make_classification_sheet import write_sheet
 from src.db import connect_readonly
+from src.matching import decide_matches
 
 DB_PATH = Path("data/portfolio.db")
 LABELS_PATH = Path("data/eval/match_labels.csv")
+HELD_OUT_PATH = Path("data/eval/match_labels_heldout.csv")
 OPERF_FUNDS_PATH = Path("data/eval/match_operf_funds.csv")
 SEED = 0
 N_SHARED, N_OTHER, N_PER_RULE = 20, 8, 2
+HELD_OUT_SEED, HELD_OUT_SHARED, HELD_OUT_OTHER = 1, 14, 6  # same proportions
 GIVEN = ["lp", "fund_name", "initial_investment_date", "commitment_musd", "source_file",
          "source_page"]
 COLUMNS = [*GIVEN, "sample", "rule", "operf_fund_key", "match_type", "unsure", "note"]
@@ -31,6 +37,12 @@ NOT_BLIND = re.compile(
     r"|GTCR Fund XII,|TA XIV|Advent International GPE VII-B|Advent Latin American .* VI-H"
     r"|Silver Lake Partners VI,|General Catalyst Group XII,|Evergreen (Park|I|II|III|IV)\b"
     r"|Pathway Portfolio|Spark Capital IX|Bridgepoint Europe VIII|Charterhouse .* VIII)"
+)
+# Named while the matching was planned and written: left out of the held-out sheet.
+DISCUSSED = re.compile(
+    r"^(KKR European Fund,|KKR Millennium|KKR North America Fund XI,|Cinven Fund$"
+    r"|Advent Latin American .* VII |Asia Opportunity Fund II,|Silver Lake Partners,"
+    r"|Fisher Lynch Co-Investment Partnership II,)"
 )
 NUMBER = r"\d|\b[IVX]+[a-z]?\b|\b(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth)\b"
 # Hard cases, found on the WSIB name alone.
@@ -76,6 +88,21 @@ def pick_rows(rows: list[dict], operf_words: set[str], seed: int = SEED) -> list
     return sorted(({**blank, **r} for r in picked.values()), key=lambda r: r["fund_name"])
 
 
+def pick_held_out(rows: list[dict], operf_words: set[str], excluded: set[str]) -> list[dict]:
+    """Random rows among the funds never labelled, discussed or listed with a candidate."""
+    rng = random.Random(HELD_OUT_SEED)
+    pool = [r for r in rows if r["fund_name"] not in excluded
+            and not NOT_BLIND.search(r["fund_name"]) and not DISCUSSED.search(r["fund_name"])]
+    shared = [r for r in pool if first_word(r["fund_name"]) in operf_words]
+    other = [r for r in pool if first_word(r["fund_name"]) not in operf_words]
+    blank = dict.fromkeys(COLUMNS, "")
+    picked = [{**blank, **r, "sample": sample}
+              for sample, source, n in (("random_shared", shared, HELD_OUT_SHARED),
+                                        ("random_other", other, HELD_OUT_OTHER))
+              for r in rng.sample(source, n)]
+    return sorted(picked, key=lambda r: r["fund_name"])
+
+
 def read_funds(conn: sqlite3.Connection) -> tuple[list[dict], list[dict]]:
     """(rows of the latest WSIB report, OPERF funds)."""
     wsib = conn.execute(
@@ -90,10 +117,22 @@ def read_funds(conn: sqlite3.Connection) -> tuple[list[dict], list[dict]]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--held-out", action="store_true")
+    args = parser.parse_args()
     conn = connect_readonly(DB_PATH)
     wsib, operf = read_funds(conn)
+    to_claude = {name for _, name, _, _ in
+                 decide_matches(conn, {"calls": [], "matches": []}, None)[1]}
     conn.close()
     words = {first_word(f[c]) for f in operf for c in ("fund_name", "manager")}
+    if args.held_out:
+        with LABELS_PATH.open(encoding="utf-8", newline="") as f:
+            labelled = {r["fund_name"] for r in csv.DictReader(f)}
+        rows = pick_held_out(wsib, words, labelled | to_claude)
+        write_sheet(HELD_OUT_PATH, rows, COLUMNS)
+        print(f"wrote {len(rows)} rows to {HELD_OUT_PATH}")  # no name: the sheet stays blind
+        return
     rows = pick_rows(wsib, words)
     write_sheet(LABELS_PATH, rows, COLUMNS)
     with OPERF_FUNDS_PATH.open("w", encoding="utf-8", newline="") as f:

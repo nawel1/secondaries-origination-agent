@@ -15,6 +15,7 @@ from src.db import (
     create_schema,
     insert_allocation,
     insert_extraction_run,
+    insert_fund_match,
     insert_fund_profile,
     insert_other_lp_position,
     insert_position,
@@ -30,6 +31,8 @@ from src.extract import (
     operf_totals,
 )
 from src.ingest import read_pages
+from src.matching import CACHE_PATH as MATCHES_CACHE_PATH
+from src.matching import decide_matches, read_cache
 from src.profiles import apply_corrections, corrected_fields
 from src.schemas import FundProfile, Position, ReportPage
 from src.wsib import WSIB_ROW_RE, extract_wsib
@@ -42,6 +45,7 @@ PROMPT_PATH = Path("prompts/extract_v1.md")
 ALLOCATION_PATH = Path("config/allocation.csv")
 ALIASES_PATH = Path("config/fund_aliases.csv")
 CORRECTIONS_PATH = Path("data/eval/fund_profiles_corrections.csv")
+MATCH_CORRECTIONS_PATH = Path("data/eval/fund_matches_corrections.csv")
 
 
 def cache_path(pdf_path: Path, prompt_path: Path, model: str) -> Path:
@@ -204,6 +208,19 @@ def load_fund_profiles(
     print(f"fund_profiles: {len(profiles)} rows, {n_corrected} funds corrected")
 
 
+def load_fund_matches(
+    conn: sqlite3.Connection, cache_path: Path, corrections_path: Path
+) -> None:
+    """Match the funds of the other LPs, with Claude's cached answers and the corrections."""
+    decided, pending = decide_matches(conn, read_cache(cache_path), corrections_path)
+    for row in decided:
+        insert_fund_match(conn, row)
+    n_matched = sum(row["fund_key"] is not None for row in decided)
+    print(f"fund_matches: {len(decided)} funds decided, {n_matched} also held by OPERF")
+    if pending:
+        print(f"  WARNING {len(pending)} funds to match: run scripts.match_funds, then build_db")
+
+
 def main() -> None:
     pdf_paths = sorted(RAW_DIR.glob("*.pdf"))
     # Before any API call or table drop:
@@ -223,6 +240,7 @@ def main() -> None:
             print(f"{pages[0].source_file}: {len(positions)} positions, totals match")
         apply_fund_aliases(conn, ALIASES_PATH)
         load_fund_profiles(conn, PROFILES_CACHE_PATH, CORRECTIONS_PATH)
+        load_fund_matches(conn, MATCHES_CACHE_PATH, MATCH_CORRECTIONS_PATH)
         load_allocation(conn, ALLOCATION_PATH)
     conn.close()
     print(f"Database written to {DB_PATH}")

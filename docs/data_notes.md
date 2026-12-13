@@ -160,6 +160,23 @@ Same investment date and commitment before and after:
 - Menlo Special Opportunities Fund III -> Menlo Inflection III (Q2 2024 -> Q2 2025)
 - KKR European Fund III and V, "L.P. - USD" -> "L.P." (Q4 2025 -> Q2 2026)
 
+### Matching with OPERF funds (src/matching.py)
+- Result in the fund_matches table: one row per WSIB fund, fund_key null when OPERF does not
+  hold it. Manual corrections win, then the code, then Claude (prompt match_v1).
+- The code accepts an identical name (case, accents, word order, legal suffix, numerals and
+  row labels ignored, entity letter kept) with a date 0 to 2 years after the vintage.
+- Otherwise it proposes the funds with the same manager (first word, or initials: TWCP), the
+  same number and a plausible date. No candidate: none. Candidates: Claude decides.
+- For "Secondary Purchase" and "WSIB Secondary" rows the date is the purchase date: it never
+  excludes a fund. Evergreen funds and rows without a date have no window either.
+- Q2 2026: 481 funds, 131 accepted by the code, 325 without candidate, 25 left to Claude.
+- `python -m scripts.match_funds --dry-run` shows what would be sent. Answers are cached and
+  reused as long as the candidates of the fund do not change.
+- Q2 2026 call: 25 funds, 20 matched (9 same, 11 parallel vehicles), 5 none; $0.04. The
+  ablation call (40 funds) cost $0.06. Results: eval/results/match_eval.md.
+- HarbourVest International PEP II: the OPERF name does not say whether it is the Direct or
+  the Partnership fund, so Claude answers none for both WSIB rows, with low confidence.
+
 ## Extraction
 - OPERF is read by Claude (src/extract.py), WSIB by a parser (src/wsib.py): its table is regular
   enough for code, and the printed subtotals prove that no row is lost. Both return Position
@@ -191,11 +208,12 @@ Same investment date and commitment before and after:
     Partners II, CVC Capital Partners VII, Roark Capital Partners IV, TPG Partners VIII).
     Near 1, a 0.005 rounding of TVPI moves the implied R by several millions, so R slightly
     exceeds distributions. Kept as to_review.
-- Report totals (check_totals): the rows must sum to each printed total, with a tolerance of
-  half the last printed digit per summed row (OPERF $0.05M, WSIB $0.50).
-  - OPERF: the 22 reports match their portfolio total, gaps of at most $1.2M. The tolerance
-    is about $20M for 400 rows, so a smaller error would pass. A mismatch prints a warning.
-  - WSIB: every subtotal and total of the 4 reports read matches, gaps of at most $9. Any
+- Report totals (check_totals): the rows must sum to each printed total, within what rounding
+  can explain.
+  - OPERF (amounts printed to $0.1M): 4 standard deviations of the sum of n independent
+    rounding errors, 4 * 0.029 * sqrt(n), about $2.3M for 400 rows. The 22 reports match their
+    portfolio total, with gaps of at most $1.2M. A mismatch prints a warning.
+  - WSIB (printed to the dollar): the worst case, $0.50 per summed row. Every subtotal and total of the 4 reports read matches, gaps of at most $9. Any
     failed check stops the build before the database is touched.
 - contributed_above_commitment is informational: common and normal in private equity.
 - In Q1 2024 to Q2 2026: 51 rows to review, all with a negative NAV.

@@ -2,6 +2,7 @@
 
 import re
 from datetime import date
+from math import sqrt
 from pathlib import Path
 
 from src.schemas import Position, PrintedTotal, ReportPage
@@ -60,15 +61,22 @@ def check_position(position: Position) -> list[str]:
     return flags
 
 
-def check_totals(positions: list[Position], totals: list[PrintedTotal]) -> list[str]:
-    """One message per printed total that the sum of its rows misses.
+def total_tolerance(lp: str, n_rows: int) -> float:
+    """Largest gap, in $M, that rounding can explain between a printed total and its rows."""
+    n = n_rows + 1  # the total is rounded too
+    worst_case = n * ROUNDING[lp]
+    if lp == "WSIB":  # printed to the dollar: the worst case is already negligible
+        return worst_case
+    # Independent errors, uniform in +/-ROUNDING: 4 standard deviations of their sum.
+    return min(worst_case, 4 * ROUNDING[lp] / sqrt(3) * sqrt(n))
 
-    Tolerance: the rounding of each summed row and of the total itself.
-    """
+
+def check_totals(positions: list[Position], totals: list[PrintedTotal]) -> list[str]:
+    """One message per printed total that the sum of its rows misses."""
     messages = []
     for total in totals:
         rows = [p for p in positions if total.section in (None, p.section)]
-        tolerance = (len(rows) + 1) * (ROUNDING[rows[0].lp] if rows else 0)
+        tolerance = total_tolerance(rows[0].lp, len(rows)) if rows else 0
         for field in TOTAL_FIELDS:
             printed = getattr(total, field)
             if printed is None:

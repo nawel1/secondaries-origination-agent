@@ -3,9 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from src.checks import check_position, count_fund_rows, expected_as_of, implied_roc
+from src.checks import (
+    check_position,
+    check_totals,
+    count_fund_rows,
+    expected_as_of,
+    implied_roc,
+    total_tolerance,
+)
 from src.ingest import read_pages
-from src.schemas import ReportPage
+from src.schemas import PrintedTotal, ReportPage
 from tests.helpers import make_position
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
@@ -92,3 +99,20 @@ def test_count_fund_rows_accepts_star_and_hash_markers():
     )
     page = ReportPage(source_file="operf_pe_2021Q1.pdf", page_number=1, text=text)
     assert count_fund_rows(page) == 3
+
+
+def test_total_tolerance_is_statistical_for_operf_and_worst_case_for_wsib():
+    assert total_tolerance("OPERF", 399) == pytest.approx(4 * 0.05 / 3**0.5 * 20)  # $2.3M
+    assert total_tolerance("OPERF", 1) == pytest.approx(0.1)  # never above the worst case
+    assert total_tolerance("WSIB", 480) == pytest.approx(481 * 0.5e-6)
+
+
+@pytest.mark.parametrize(("gap", "n_messages"), [(2.2, 0), (-2.2, 0), (2.5, 1), (-2.5, 1)])
+def test_operf_total_gap_beyond_rounding_is_reported(gap, n_messages):
+    rows = [make_position()] * 399
+    amounts = {f: 399 * getattr(rows[0], f)
+               for f in ("commitment_musd", "contributed_musd", "distributed_musd", "nav_musd")}
+    total = PrintedTotal(**{**amounts, "nav_musd": amounts["nav_musd"] + gap})
+    messages = check_totals(rows, [total])
+    assert len(messages) == n_messages
+    assert all("portfolio nav_musd" in m for m in messages)

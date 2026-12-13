@@ -52,3 +52,41 @@ Labelling rules:
 - unsure: yes if you cannot decide, even after checking public sources; the row is then left
   out of the accuracy. Explain in note.
 - Do not look at the output of the matching code before every row is filled.
+
+### What the matching evaluation can and cannot show
+
+`eval/match_eval.py` compares the labels with the matching before any correction. Results are
+in eval/results/match_eval.md.
+
+- **Ablation.** Three columns: code only (identical names; the funds left to Claude count as
+  not matched), Claude only (every labelled fund is sent with all the OPERF funds of its
+  manager, without the code's acceptance, number and date rules), code + Claude
+  (production). The Claude column still relies on the code to find the manager. Of the 20
+  funds OPERF does not hold, 12 have funds to reject; the other 8 have none.
+- **The first sheet is not blind for the code.** The labels were drawn and filled before the
+  code existed, but Claude Code, which wrote the code and the prompt, read them, and one
+  rule (secondary purchases) came from the labelling. No labelled fund is an example in the
+  prompt and no rule was added to fix a single label.
+- **It says little about Claude's part in production.** Only 3 of the 40 funds are left to
+  Claude, so every answer of Claude is also reviewed by hand (fund_matches_review.csv).
+
+## match_labels_heldout.csv
+
+Second sheet, same columns and labelling rules, written by
+`python -m eval.make_match_sheet --held-out` once the matching code and match_v1 are frozen:
+20 random funds, seed 1 (14 random_shared, 6 random_other). It is reported separately, as the
+blind result. If the code or the prompt changes afterwards, it is no longer blind.
+
+- Left out: the funds of match_labels.csv, those discussed while planning (NOT_BLIND and
+  DISCUSSED in the script), and those left to Claude, whose candidates were printed.
+- Limit 1: the names themselves were not hidden. The full list of 481 WSIB names was printed
+  in the session that wrote the code. What Claude Code has not seen is their labels or the
+  matching result for them.
+- Limit 2: with those exclusions no fund of this sheet is left to Claude in production. It
+  tests the code, and Claude only through the "Claude only" column, on easier names.
+
+## fund_matches_corrections.csv
+
+Manual decisions (`lp,fund_name,fund_key,match_type,note`; fund_key is `none` when OPERF does
+not hold the fund). They always win over the code and Claude. `build_db` applies them.
+`fund_matches_review.csv` (not in git) is rewritten by `scripts/match_funds.py`: do not edit it.

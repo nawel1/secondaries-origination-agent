@@ -9,6 +9,7 @@ Region: TypeAlias = Literal[
     "north_america", "europe", "asia", "latin_america", "global", "other"
 ]
 Confidence: TypeAlias = Literal["high", "medium", "low"]
+MatchType: TypeAlias = Literal["same", "parallel_vehicle"]
 
 
 class PositionRow(BaseModel):
@@ -220,6 +221,30 @@ class ClassifiedFunds(BaseModel):
     """All funds classified in one batch."""
 
     funds: list[FundProfile] = Field(default_factory=list)
+
+
+class FundMatch(BaseModel):
+    """The OPERF fund another LP's fund corresponds to, chosen by Claude among candidates."""
+
+    fund_name: str = Field(min_length=1, description="Fund name, copied from the input.")
+    fund_key: str | None = Field(
+        None, description="fund_key of the matching candidate, copied exactly. Null if none.")
+    match_type: MatchType | None = Field(None, description="Null when fund_key is null.")
+    confidence: Confidence
+    reason: str = Field(description="One short sentence.")
+
+    @model_validator(mode="after")
+    def type_goes_with_key(self):
+        if (self.fund_key is None) != (self.match_type is None):
+            raise ValueError("fund_key and match_type must be both set or both null")
+        return self
+
+
+class FundMatches(BaseModel):
+    """All funds matched in one call."""
+
+    matches: list[FundMatch] = Field(default_factory=list)
+
 
 class FundScore(BaseModel):
     """Rule-based sale score of one fund at one report date."""
