@@ -1,0 +1,43 @@
+# Secondaries Origination Agent
+
+Origination agent for LP-led secondaries, built on the public quarterly private equity
+reports of the Oregon Public Employees Retirement Fund (OPERF). Source data notes:
+docs/data_notes.md.
+
+## Stack
+Python 3.11 on Windows (PowerShell), anthropic, pydantic, pdfplumber, SQLite, Streamlit,
+pytest, ruff. Run scripts as modules from the repo root: `python -m scripts.run_agent`.
+
+## Architecture
+PDF -> extraction (Claude) -> checks -> data/operf.db -> classification (+ corrections)
+-> rule-based score -> agent -> Streamlit UI with human validation.
+The code parses the mandate, ranks every candidate (score_positions) and passes the
+ranking to the model, whose only tool is get_manager_history. Runs and decisions are
+stored in data/runs.db.
+Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
+classify_v2), mandate_v4, agent_v4.
+
+## Rules
+- The LLM extracts, classifies and explains. Code computes and ranks. The model may
+  normalize a format (parentheses, "bn"), never compute a value (TVPI, age -> vintage,
+  the complement of an exclusion).
+- Rules that must always hold go in code with a test, not only in a prompt.
+- Table, summary and export figures come from tool results. The analyst notes are the
+  model's text: every figure in them must come from the ranking or a tool result, with
+  its page when there is one.
+- Every extracted value keeps its source file and page. The allocation has a source URL
+  in config/allocation.csv instead. Amounts in millions of USD (_musd).
+- Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv,
+  renames in config/fund_aliases.csv. The agent's tools open operf.db read-only.
+- Adding a quarter: add its row to config/allocation.csv, then build_db, classify_funds,
+  build_db.
+- A prompt that has been used is never edited: create a new version in prompts/.
+- IRR is never used in the score. Use the computed TVPI, never the printed one.
+- The API key comes only from ANTHROPIC_API_KEY. No API calls in tests.
+- Never commit *.db, .env or lessons.md.
+
+## Workflow
+- Propose a plan and wait for approval before changing code.
+- Small steps, minimal code, no new dependency without asking.
+- Code, names and docs in English; short comments.
+- After a change: pytest and ruff.

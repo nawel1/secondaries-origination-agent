@@ -9,3 +9,4 @@ data/interim/
 data/operf.db
 .vscode/
 data/eval/fund_profiles_review.csv
+lessons.md

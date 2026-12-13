@@ -117,6 +117,17 @@ def load_report(conn: sqlite3.Connection, pdf_path: Path, model: str) -> None:
     )
 
 
+def check_allocation_dates(pdf_paths: list[Path], csv_path: Path) -> None:
+    """Raise ValueError if a report has no allocation row: the score would silently use an
+    older one."""
+    with csv_path.open(encoding="utf-8", newline="") as f:
+        dates = {row["as_of"].strip() for row in csv.DictReader(f)}
+    missing = [p.name for p in pdf_paths if expected_as_of(p.name).isoformat() not in dates]
+    if missing:
+        rows = ", ".join(f"{expected_as_of(name)} ({name})" for name in missing)
+        raise ValueError(f"{csv_path}: no allocation row for {rows}. Add it, then run build_db.")
+
+
 def load_allocation(conn: sqlite3.Connection, csv_path: Path) -> None:
     with csv_path.open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
@@ -161,10 +172,12 @@ def load_fund_profiles(
 
 
 def main() -> None:
+    pdf_paths = sorted(RAW_DIR.glob("*.pdf"))
+    check_allocation_dates(pdf_paths, ALLOCATION_PATH)  # before any API call or table drop
     conn = sqlite3.connect(DB_PATH)
     with conn:
         create_schema(conn)
-        for pdf_path in sorted(RAW_DIR.glob("*.pdf")):
+        for pdf_path in pdf_paths:
             load_report(conn, pdf_path, DEFAULT_MODEL)
         apply_fund_aliases(conn, ALIASES_PATH)
         load_fund_profiles(conn, PROFILES_CACHE_PATH, CORRECTIONS_PATH)
