@@ -1,41 +1,41 @@
 lp,fund_name,initial_investment_date,commitment_musd,source_file,source_page,sample,rule,operf_fund_key,match_type,unsure,note
-WSIB,"Apax Europe IV-A, L.P.",1999-03-31,168.519997,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Apax Europe VII-A, L.P.",2007-06-25,159.32835,wsib_2026Q2.pdf,3,hard,vehicle_letter,,,,
-WSIB,Apax VIII,2012-12-17,255.152069,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,"Apax XI, L.P.",2024-01-05,300.0,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,"BC European Capital VI, L.P.",1998-08-04,35.302451,wsib_2026Q2.pdf,2,random_other,,,,,
-WSIB,"Blackstone Capital Partners V, L.P.",2006-04-13,400.0,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,"Capital Resource Partners IV, L.P. - Note",2021-01-31,0.125174,wsib_2026Q2.pdf,6,hard,extra_row,,,,
-WSIB,"Charterhouse Capital Partners IX, L.P.",2009-01-07,273.36,wsib_2026Q2.pdf,2,random_other,,,,,
-WSIB,Cinven Sixth Fund,2017-05-24,286.575001,wsib_2026Q2.pdf,3,hard,ordinal_word,,,,
-WSIB,Cinven Third Fund,2002-01-11,128.455004,wsib_2026Q2.pdf,2,hard,ordinal_word,,,,
-WSIB,"Endeavour Capital Fund VI, L.P. - Secondary Purchase",2020-12-31,11.233671,wsib_2026Q2.pdf,5,hard,extra_row,,,,
-WSIB,"Endeavour Capital Fund VIII, L.P.",2021-11-05,200.0,wsib_2026Q2.pdf,5,random_shared,,,,,
-WSIB,"Fisher Lynch Co-Investment Partnership, L.P.",2006-03-06,250.0,wsib_2026Q2.pdf,6,random_shared,,,,,
-WSIB,"General Catalyst Group XIII - Feeder, L.P.",2026-04-10,200.0,wsib_2026Q2.pdf,7,random_shared,,,,,
-WSIB,"Green Equity Investors IV, L.P.",2003-09-05,100.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"HarbourVest International PEP II - Partnership Fund, L.P.",1995-06-29,35.055265,wsib_2026Q2.pdf,6,random_shared,,,,,
-WSIB,"Insight Venture Partners Growth-Buyout Coinvestment Fund, L.P.",2015-05-11,50.0,wsib_2026Q2.pdf,5,random_other,,,,,
-WSIB,"KKR 1982 Fund, L.P.",1983-02-17,12.99,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,KKR 1993 Fund,1993-12-20,350.0,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,KKR Asian Fund V SCSp,,400.0,wsib_2026Q2.pdf,3,hard,no_date,,,,
-WSIB,"KSL Capital Partners IV, L.P.",2016-03-31,250.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Madison Dearborn Capital Partners VI, L.P.",2008-05-27,150.0,wsib_2026Q2.pdf,2,random_other,,,,,
-WSIB,"Menlo Ventures IV, L.P.",1988-09-12,25.0,wsib_2026Q2.pdf,7,random_other,,,,,
-WSIB,"OCM Opportunities Fund II, L.P.",1997-10-28,75.0,wsib_2026Q2.pdf,5,hard,abbreviation,,,,
-WSIB,"OCM Opportunities Fund, LP",1995-10-24,38.6,wsib_2026Q2.pdf,5,hard,no_number,,,,
-WSIB,"OCM Principal Opportunities Fund IV, LP",2006-12-07,150.0,wsib_2026Q2.pdf,5,hard,abbreviation,,,,
-WSIB,"OVP Venture Partners VI, L.P.",2001-10-10,40.0,wsib_2026Q2.pdf,7,random_shared,,,,,
-WSIB,"Oaktree Opportunities Fund IX, L.P.",2013-03-26,400.0,wsib_2026Q2.pdf,5,random_shared,,,,,
-WSIB,"Oaktree Opportunities Fund VIII-B, L.P.",2011-08-22,125.0,wsib_2026Q2.pdf,5,hard,vehicle_letter,,,,
-WSIB,PSG V L.P.,2021-12-23,200.0,wsib_2026Q2.pdf,4,random_other,,,,,
-WSIB,"Palamon European Equity, L.P.",1999-07-30,50.735,wsib_2026Q2.pdf,5,hard,no_number,,,,
-WSIB,Permira IX USD SCSp,,400.0,wsib_2026Q2.pdf,3,hard,no_date,,,,
-WSIB,"Sprout Capital VII, L.P.",1995-02-24,18.0,wsib_2026Q2.pdf,7,random_other,,,,,
-WSIB,"TI IV R1 CF Exit, L.P.",2024-12-26,49.383551,wsib_2026Q2.pdf,2,random_other,,,,,
-WSIB,"TPG Healthcare Partners II, L.P.",2023-08-17,120.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"TPG Partners III, L.P.",2000-02-10,82.0,wsib_2026Q2.pdf,2,random_shared,,,,,
-WSIB,"TPG Partners VIII, L.P.",2019-10-01,750.0,wsib_2026Q2.pdf,3,random_shared,,,,,
-WSIB,"Vestar Capital Partners VII, L.P.",2018-04-02,200.0,wsib_2026Q2.pdf,4,random_shared,,,,,
-WSIB,"Warburg Pincus International Partners, L.P. - WSIB Secondary",2005-01-05,10.0,wsib_2026Q2.pdf,6,random_shared,,,,,
-WSIB,"Warburg Pincus Private Equity XI, L.P.",2012-05-24,750.0,wsib_2026Q2.pdf,6,random_shared,,,,,
+WSIB,"Apax Europe IV-A, L.P.",1999-03-31,168.519997,wsib_2026Q2.pdf,4,random_shared,,,none,,Same manager; OPERF holds Apax Europe VII but no fund IV.
+WSIB,"Apax Europe VII-A, L.P.",2007-06-25,159.32835,wsib_2026Q2.pdf,3,hard,vehicle_letter,apax europe vii,parallel_vehicle,,"Same fund number and year; WSIB names the VII-A entity, OPERF gives no suffix (entity unknown). Rule: suffix on one side only -> parallel_vehicle."
+WSIB,Apax VIII,2012-12-17,255.152069,wsib_2026Q2.pdf,3,random_shared,,apax viii usd,parallel_vehicle,,USD tranche on OPERF's side only -> parallel_vehicle.
+WSIB,"Apax XI, L.P.",2024-01-05,300.0,wsib_2026Q2.pdf,3,random_shared,,,none,,OPERF holds Apax VII to IX only.
+WSIB,"BC European Capital VI, L.P.",1998-08-04,35.302451,wsib_2026Q2.pdf,2,random_other,,,none,,Manager not held by OPERF.
+WSIB,"Blackstone Capital Partners V, L.P.",2006-04-13,400.0,wsib_2026Q2.pdf,3,random_shared,,,none,,Same manager; OPERF holds Capital Partners VI to VIII but not V.
+WSIB,"Capital Resource Partners IV, L.P. - Note",2021-01-31,0.125174,wsib_2026Q2.pdf,6,hard,extra_row,,none,,Manager not held by OPERF.
+WSIB,"Charterhouse Capital Partners IX, L.P.",2009-01-07,273.36,wsib_2026Q2.pdf,2,random_other,,,none,,Manager not held by OPERF.
+WSIB,Cinven Sixth Fund,2017-05-24,286.575001,wsib_2026Q2.pdf,3,hard,ordinal_word,sixth cinven fund,same,,"Same fund, word order differs; WSIB first investment one year after OPERF vintage (normal)."
+WSIB,Cinven Third Fund,2002-01-11,128.455004,wsib_2026Q2.pdf,2,hard,ordinal_word,,none,,Same manager; OPERF holds the Fifth to Eighth Cinven funds but not the Third.
+WSIB,"Endeavour Capital Fund VI, L.P. - Secondary Purchase",2020-12-31,11.233671,wsib_2026Q2.pdf,5,hard,extra_row,endeavour capital fund vi,same,,"Secondary purchase by WSIB in 2020 of the 2011 fund: date is the purchase date, not the vintage."
+WSIB,"Endeavour Capital Fund VIII, L.P.",2021-11-05,200.0,wsib_2026Q2.pdf,5,random_shared,,,none,,Same manager; OPERF holds Endeavour III to VII but not VIII.
+WSIB,"Fisher Lynch Co-Investment Partnership, L.P.",2006-03-06,250.0,wsib_2026Q2.pdf,6,random_shared,,fisher lynch co-investment partnership,same,,"Same name after cleanup (L.P., capitalization); same year."
+WSIB,"General Catalyst Group XIII - Feeder, L.P.",2026-04-10,200.0,wsib_2026Q2.pdf,7,random_shared,,,none,,Manager not held by OPERF.
+WSIB,"Green Equity Investors IV, L.P.",2003-09-05,100.0,wsib_2026Q2.pdf,4,random_shared,,green equity investors iv,same,,Same name after cleanup; same year.
+WSIB,"HarbourVest International PEP II - Partnership Fund, L.P.",1995-06-29,35.055265,wsib_2026Q2.pdf,6,random_shared,,harbourvest international pep ii,same,,"Same fund; ""Partnership Fund"" is a descriptor, not an entity letter; same year."
+WSIB,"Insight Venture Partners Growth-Buyout Coinvestment Fund, L.P.",2015-05-11,50.0,wsib_2026Q2.pdf,5,random_other,,,none,,Manager not held by OPERF.
+WSIB,"KKR 1982 Fund, L.P.",1983-02-17,12.99,wsib_2026Q2.pdf,3,random_shared,,kkr 1982 fund,same,,Same name after cleanup; same year.
+WSIB,KKR 1993 Fund,1993-12-20,350.0,wsib_2026Q2.pdf,3,random_shared,,kkr 1993 fund,same,,Same name; same year.
+WSIB,KKR Asian Fund V SCSp,,400.0,wsib_2026Q2.pdf,3,hard,no_date,,none,,Same manager; OPERF holds KKR Asian Fund I to III but not V.
+WSIB,"KSL Capital Partners IV, L.P.",2016-03-31,250.0,wsib_2026Q2.pdf,4,random_shared,,ksl capital partners iv,same,,Same name after cleanup; WSIB first investment one year after OPERF vintage.
+WSIB,"Madison Dearborn Capital Partners VI, L.P.",2008-05-27,150.0,wsib_2026Q2.pdf,2,random_other,,,none,,Manager not held by OPERF.
+WSIB,"Menlo Ventures IV, L.P.",1988-09-12,25.0,wsib_2026Q2.pdf,7,random_other,,,none,,Manager not held by OPERF.
+WSIB,"OCM Opportunities Fund II, L.P.",1997-10-28,75.0,wsib_2026Q2.pdf,5,hard,abbreviation,ocm opportunities fund ii,same,,Same name after cleanup; same year.
+WSIB,"OCM Opportunities Fund, LP",1995-10-24,38.6,wsib_2026Q2.pdf,5,hard,no_number,ocm opportunities fund,same,,First fund of the series (no number); same year.
+WSIB,"OCM Principal Opportunities Fund IV, LP",2006-12-07,150.0,wsib_2026Q2.pdf,5,hard,abbreviation,ocm principal opportunities fund iv,same,,Same series (Principal Opportunities) and number; same year. Not the Opportunities Fund IVb.
+WSIB,"OVP Venture Partners VI, L.P.",2001-10-10,40.0,wsib_2026Q2.pdf,7,random_shared,,ovp venture partners vi,same,,Same name after cleanup; same year.
+WSIB,"Oaktree Opportunities Fund IX, L.P.",2013-03-26,400.0,wsib_2026Q2.pdf,5,random_shared,,oaktree opportunities fund ix,same,,Same name after cleanup; same year.
+WSIB,"Oaktree Opportunities Fund VIII-B, L.P.",2011-08-22,125.0,wsib_2026Q2.pdf,5,hard,vehicle_letter,oaktree opportunities fund viiib,same,,Same entity: VIII-B vs VIIIb is a spelling difference only.
+WSIB,PSG V L.P.,2021-12-23,200.0,wsib_2026Q2.pdf,4,random_other,,,none,,Manager not held by OPERF.
+WSIB,"Palamon European Equity, L.P.",1999-07-30,50.735,wsib_2026Q2.pdf,5,hard,no_number,palamon european equity,same,,First fund of the series (no number); same year.
+WSIB,Permira IX USD SCSp,,400.0,wsib_2026Q2.pdf,3,hard,no_date,,none,,Same manager; OPERF holds Permira VI to VIII but not IX.
+WSIB,"Sprout Capital VII, L.P.",1995-02-24,18.0,wsib_2026Q2.pdf,7,random_other,,,none,,Manager not held by OPERF.
+WSIB,"TI IV R1 CF Exit, L.P.",2024-12-26,49.383551,wsib_2026Q2.pdf,2,random_other,,,none,,No matching fund in OPERF.
+WSIB,"TPG Healthcare Partners II, L.P.",2023-08-17,120.0,wsib_2026Q2.pdf,4,random_shared,,tpg healthcare partners ii,same,,Same name after cleanup; WSIB first investment one year after OPERF vintage.
+WSIB,"TPG Partners III, L.P.",2000-02-10,82.0,wsib_2026Q2.pdf,2,random_shared,,tpg partners iii,same,,Same name after cleanup; WSIB first investment one year after OPERF vintage.
+WSIB,"TPG Partners VIII, L.P.",2019-10-01,750.0,wsib_2026Q2.pdf,3,random_shared,,tpg partners viii,same,,Same name after cleanup; WSIB first investment one year after OPERF vintage.
+WSIB,"Vestar Capital Partners VII, L.P.",2018-04-02,200.0,wsib_2026Q2.pdf,4,random_shared,,,none,,Same manager; OPERF holds Vestar III to VI but not VII.
+WSIB,"Warburg Pincus International Partners, L.P. - WSIB Secondary",2005-01-05,10.0,wsib_2026Q2.pdf,6,random_shared,,,none,,"Different fund from Warburg Pincus Private Equity IX/X, despite the same manager and year."
+WSIB,"Warburg Pincus Private Equity XI, L.P.",2012-05-24,750.0,wsib_2026Q2.pdf,6,random_shared,,,none,,Same manager; OPERF holds Private Equity IX and X but not XI.
