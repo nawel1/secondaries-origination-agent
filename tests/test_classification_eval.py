@@ -85,7 +85,7 @@ def test_sheet_refuses_to_overwrite_labels(tmp_path):
 
 
 def test_latest_navs_uses_latest_report(tmp_path):
-    conn = sqlite3.connect(tmp_path / "operf.db")
+    conn = sqlite3.connect(tmp_path / "portfolio.db")
     create_schema(conn)
     insert_position(conn, make_position(fund_name="USV 2016", vintage=2016,
                                         as_of=date(2026, 3, 31), nav_musd=40.0), [])

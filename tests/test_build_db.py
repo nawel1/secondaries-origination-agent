@@ -59,7 +59,7 @@ def test_report_without_allocation_stops_the_build_before_anything_changes(tmp_p
     raw.mkdir()
     for quarter in ("2026Q2", "2026Q3"):
         (raw / f"operf_pe_{quarter}.pdf").touch()
-    db = tmp_path / "operf.db"
+    db = tmp_path / "portfolio.db"
     db.write_bytes(b"existing database")
     monkeypatch.setattr(build_db, "RAW_DIR", raw)
     monkeypatch.setattr(build_db, "DB_PATH", db)

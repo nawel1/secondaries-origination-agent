@@ -64,7 +64,7 @@ def _label_row(pos: int, values: list[str] | None, sample="random", rule="",
 
 @pytest.fixture
 def conn(tmp_path):
-    path = tmp_path / "operf.db"
+    path = tmp_path / "portfolio.db"
     w = sqlite3.connect(path)
     create_schema(w)
     w.execute("INSERT INTO source_pages VALUES (?, 1, '2026-06-30', ?, 4, 4)",

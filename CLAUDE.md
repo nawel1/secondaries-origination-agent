@@ -9,7 +9,7 @@ Python 3.11 on Windows (PowerShell), anthropic, pydantic, pdfplumber, SQLite, St
 pytest, ruff. Run scripts as modules from the repo root: `python -m scripts.run_agent`.
 
 ## Architecture
-PDF -> extraction (Claude) -> checks -> data/operf.db -> classification (+ corrections)
+PDF -> extraction (Claude) -> checks -> data/portfolio.db -> classification (+ corrections)
 -> rule-based score -> agent -> Streamlit UI with human validation.
 The code parses the mandate, ranks every candidate (score_positions) and passes the
 ranking to the model, whose only tool is get_manager_history. Runs and decisions are
@@ -28,7 +28,7 @@ classify_v2), mandate_v4, agent_v4.
 - Every extracted value keeps its source file and page. The allocation has a source URL
   in config/allocation.csv instead. Amounts in millions of USD (_musd).
 - Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv,
-  renames in config/fund_aliases.csv. The agent's tools open operf.db read-only.
+  renames in config/fund_aliases.csv. The agent's tools open portfolio.db read-only.
 - Adding a quarter: add its row to config/allocation.csv, then build_db, classify_funds,
   build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.

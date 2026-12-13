@@ -29,7 +29,7 @@ from src.runs import (
     save_validation,
 )
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 RUNS_DB_PATH = Path("data/runs.db")
 
 st.set_page_config(page_title="Secondaries origination agent", layout="wide")

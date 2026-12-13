@@ -14,7 +14,7 @@ from src.classify import CACHE_PATH, MODEL, PROMPT_PATH, classify_batch
 from src.extract import load_prompt, make_client
 from src.schemas import FundProfile
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 BATCH_SIZE = 50
 REVIEW_PATH = Path("data/eval/fund_profiles_review.csv")
 CONFIDENCE_ORDER = {"low": 0, "medium": 1, "high": 2}

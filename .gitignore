@@ -6,7 +6,7 @@ __pycache__/
 *.db
 data/reference/
 data/interim/
-data/operf.db
+data/portfolio.db
 .vscode/
 data/eval/fund_profiles_review.csv
 lessons.md

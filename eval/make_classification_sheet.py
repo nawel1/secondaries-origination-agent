@@ -10,7 +10,7 @@ from pathlib import Path
 
 from src.db import connect_readonly
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 FUNDS_PATH = Path("data/eval/classification_eval_funds.csv")
 LABELS_PATH = Path("data/eval/classification_labels.csv")
 COLUMNS = ["fund_key", "fund_name", "vintage", "latest_nav_musd",

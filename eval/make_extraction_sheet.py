@@ -14,7 +14,7 @@ from eval.make_classification_sheet import write_sheet
 from src.checks import FUND_ROW_RE
 from src.db import connect_readonly
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 LABELS_PATH = Path("data/eval/extraction_labels.csv")
 SEED = 0
 N_RANDOM = 40

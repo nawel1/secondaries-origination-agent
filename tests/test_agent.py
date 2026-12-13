@@ -72,7 +72,7 @@ class FakeClient:
 
 @pytest.fixture
 def conn(tmp_path):
-    path = tmp_path / "operf.db"
+    path = tmp_path / "portfolio.db"
     w = sqlite3.connect(path)
     create_schema(w)
     insert_position(w, make_position(fund_name="Advent International GPE X"), [])
@@ -260,9 +260,9 @@ def test_runs_are_saved_including_failed_ones(conn, tmp_path):
     assert json.loads(steps[0][2])["total_candidates"] == 1
 
 
-def test_runs_db_refuses_operf_db(tmp_path):
+def test_runs_db_refuses_portfolio_db(tmp_path):
     with pytest.raises(ValueError):
-        init_runs_db(tmp_path / "operf.db")
+        init_runs_db(tmp_path / "portfolio.db")
 
 
 def test_parse_mandate_uses_the_given_prompt(tmp_path):

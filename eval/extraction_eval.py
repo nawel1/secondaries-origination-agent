@@ -1,7 +1,7 @@
 """Compare stored positions with values copied by hand from the PDFs.
 
 Run from the project root: python -m eval.extraction_eval [--labels PATH]
-operf.db is opened read-only. No API call.
+portfolio.db is opened read-only. No API call.
 """
 
 import argparse
@@ -13,7 +13,7 @@ from eval.make_extraction_sheet import LABELS_PATH, RULES, row_key
 from src.db import connect_readonly
 from src.managers import fund_key
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 OUT_PATH = Path("eval/results/extraction_eval.md")
 FIELDS = ["fund_name", "vintage", "sold", "commitment", "contributed", "distributed",
           "nav", "tvpi", "irr"]

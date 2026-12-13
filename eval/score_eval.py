@@ -16,7 +16,7 @@ from src.db import connect_readonly, read_scoring_inputs, report_dates
 from src.schemas import FundScore
 from src.scoring import MIN_NAV_MUSD, score_funds
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 OUT_PATH = Path("eval/results/score_eval.md")
 N_SHUFFLES = 10_000
 SEED = 0

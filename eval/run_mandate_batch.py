@@ -18,7 +18,7 @@ from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
 from src.runs import init_runs_db, save_run
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 RUNS_DB_PATH = Path("data/runs.db")
 
 

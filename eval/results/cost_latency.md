@@ -23,7 +23,7 @@ Latency and cost per run are over all runs, failed ones included. Cost per succe
 - Mean tokens: 12255 in / 1363 out
 - Mean model calls / tool calls: 1.7 / 3.9
 
-## Extraction (data/operf.db, extraction_runs)
+## Extraction (data/portfolio.db, extraction_runs)
 
 Columns not recorded: cost_usd, duration_s.
 Cost is computed from the token counts at the current prices.

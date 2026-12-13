@@ -34,7 +34,7 @@ FUNDS = [
 
 @pytest.fixture
 def conn(tmp_path):
-    path = tmp_path / "operf.db"
+    path = tmp_path / "portfolio.db"
     w = sqlite3.connect(path)
     create_schema(w)
     for name, vintage, rows in FUNDS:

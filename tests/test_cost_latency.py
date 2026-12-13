@@ -110,7 +110,7 @@ def test_model_with_no_price_shows_na(runs_db):
 
 
 def _operf(tmp_path, rows):
-    path = tmp_path / "operf.db"
+    path = tmp_path / "portfolio.db"
     w = sqlite3.connect(path)
     create_schema(w)
     w.executemany("INSERT INTO extraction_runs VALUES (?, ?, ?, ?, ?, ?)", rows)

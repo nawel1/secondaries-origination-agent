@@ -11,7 +11,7 @@ from pathlib import Path
 from src.db import latest_report_date, read_scoring_inputs
 from src.scoring import score_funds
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 TOP_N = 20
 
 

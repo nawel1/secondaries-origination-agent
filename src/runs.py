@@ -1,4 +1,4 @@
-"""Agent run log: a separate writable database (never operf.db)."""
+"""Agent run log: a separate writable database (never portfolio.db)."""
 
 import json
 import sqlite3
@@ -55,8 +55,8 @@ CREATE TABLE IF NOT EXISTS validations (
 def init_runs_db(path: str | Path) -> sqlite3.Connection:
     """Open (or create) the runs database; existing runs are kept."""
     path = Path(path)
-    if path.name == "operf.db":
-        raise ValueError("runs must not be written to operf.db")
+    if path.name == "portfolio.db":
+        raise ValueError("runs must not be written to portfolio.db")
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row

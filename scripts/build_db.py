@@ -1,4 +1,4 @@
-"""Build data/operf.db from every quarterly report in data/raw/.
+"""Build data/portfolio.db from every quarterly report in data/raw/.
 
 Run from the project root: python -m scripts.build_db
 """
@@ -28,7 +28,7 @@ from src.schemas import FundProfile, Position, ReportPage
 
 RAW_DIR = Path("data/raw")
 INTERIM_DIR = Path("data/interim")
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 PROMPT_PATH = Path("prompts/extract_v1.md")
 ALLOCATION_PATH = Path("config/allocation.csv")
 ALIASES_PATH = Path("config/fund_aliases.csv")

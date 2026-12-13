@@ -1,4 +1,4 @@
-"""Cost and latency report: agent runs (data/runs.db) and extraction (data/operf.db).
+"""Cost and latency report: agent runs (data/runs.db) and extraction (data/portfolio.db).
 
 Run from the project root:
     python -m eval.cost_latency [--since ISO_DATETIME]
@@ -16,7 +16,7 @@ from src.agent import PRICES_PER_MTOK, cost_usd
 from src.db import connect_readonly
 from src.runs import STATUSES
 
-DB_PATH = Path("data/operf.db")
+DB_PATH = Path("data/portfolio.db")
 RUNS_DB_PATH = Path("data/runs.db")
 OUT_PATH = Path("eval/results/cost_latency.md")
 # Extraction columns the report would use if they were recorded.
@@ -122,7 +122,7 @@ def render_markdown(stats: dict[str, dict], extraction: dict,
             "",
         ]
 
-    lines += ["## Extraction (data/operf.db, extraction_runs)", ""]
+    lines += ["## Extraction (data/portfolio.db, extraction_runs)", ""]
     missing = extraction["missing"]
     if "extraction_runs table" in missing:
         return "\n".join(lines + ["The extraction_runs table is missing.", ""])
