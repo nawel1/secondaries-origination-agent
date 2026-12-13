@@ -7,9 +7,10 @@ from anthropic import Anthropic
 from src.schemas import ClassifiedFunds, FundProfile
 
 MAX_TOKENS = 16000
-PROMPT_PATH = Path("prompts/classify_v2.md")
+PROMPT_PATH = Path("prompts/classify_v3.md")
 MODEL = "claude-sonnet-5-5"
-CACHE_PATH = Path(f"data/interim/fund_profiles__{PROMPT_PATH.stem}__{MODEL}.json")
+# Fixed file, whatever the prompt version: classified funds are kept, only new ones are sent.
+CACHE_PATH = Path("data/interim/fund_profiles__classify_v2__claude-sonnet-5-5.json")
 
 
 def line_key(line: str) -> str:

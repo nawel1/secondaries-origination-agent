@@ -5,7 +5,9 @@ from pydantic import BaseModel, Field, model_validator
 
 Strategy: TypeAlias = Literal["buyout", "growth", "venture", "credit", "other"]
 VehicleType: TypeAlias = Literal["direct", "fund_of_funds", "secondaries", "co_investment"]
-Region: TypeAlias = Literal["north_america", "europe", "asia", "global", "other"]
+Region: TypeAlias = Literal[
+    "north_america", "europe", "asia", "latin_america", "global", "other"
+]
 Confidence: TypeAlias = Literal["high", "medium", "low"]
 
 

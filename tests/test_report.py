@@ -10,12 +10,13 @@ from src.report import (
     coverage,
     criteria,
     export_markdown,
+    global_note,
     plain,
     ranked_table,
     ranking_markdown,
-    region_notes,
     shortlist_rows,
     split_reasons,
+    strategy_label,
 )
 from src.runs import DECISIONS, init_runs_db, load_run, save_run
 from src.schemas import Mandate
@@ -161,25 +162,35 @@ def test_criteria_show_exclusions_and_readable_labels():
     ]
 
 
-KEPT = "Global funds are kept: they may have some exposure to the excluded regions."
-OTHER = 'Region "Other" means Latin America in this portfolio.'
+NOTE = "Global funds are kept: they may have some exposure to the excluded regions."
 
 
-@pytest.mark.parametrize(("mandate", "notes"), [
-    (Mandate(exclude_regions=["north_america"]), [KEPT]),
-    (Mandate(regions=["global"], exclude_regions=["asia"]), [KEPT]),
-    (Mandate(exclude_regions=["asia", "global"]), []),  # global excluded by name
-    (Mandate(regions=["europe"], exclude_regions=["asia"]), []),  # global already out
-    (Mandate(regions=["other"]), [OTHER]),
-    (Mandate(exclude_regions=["other"]), [OTHER, KEPT]),
-    (Mandate(exclude_strategies=["other"]), []),  # strategy "other" is not a region
-    (Mandate(regions=["asia"]), []),
-    (None, []),
+@pytest.mark.parametrize(("mandate", "shown"), [
+    (Mandate(exclude_regions=["north_america"]), True),
+    (Mandate(regions=["global"], exclude_regions=["asia"]), True),
+    (Mandate(exclude_regions=["asia", "global"]), False),  # global excluded by name
+    (Mandate(regions=["europe"], exclude_regions=["asia"]), False),  # global already out
+    (Mandate(exclude_strategies=["venture"]), False),
+    (Mandate(regions=["asia"]), False),
+    (None, False),
 ])
-def test_region_notes_only_when_relevant(mandate, notes):
-    assert region_notes(mandate) == notes
+def test_global_note_only_when_global_funds_can_be_ranked(mandate, shown):
+    assert global_note(mandate) == (NOTE if shown else None)
     md = export_markdown(_run([]).model_copy(update={"mandate": mandate}), {})
-    assert [n for n in (OTHER, KEPT) if n in md] == notes
+    assert (NOTE in md) is shown
+
+
+def test_latin_america_label_and_old_runs_with_region_other(tmp_path):
+    applied, _ = criteria(Mandate(exclude_regions=["latin_america"]))
+    assert applied == ["Regions excluded: Latin America"]
+
+    # Runs saved before latin_america existed still load and export.
+    old = _run([]).model_copy(update={"mandate": Mandate(regions=["other"])})
+    conn = init_runs_db(tmp_path / "runs.db")
+    save_run(conn, old)
+    loaded = load_run(conn, "run-1")
+    assert loaded.mandate.regions == ["other"]
+    assert "- Regions: Other" in export_markdown(loaded, {})
 
 
 def test_export_markdown_with_shortlisted_funds():
@@ -203,11 +214,20 @@ def test_export_markdown_with_shortlisted_funds():
 
 def test_ranking_markdown_lists_every_ranked_fund():
     lines = ranking_markdown(SCORED_RUN).splitlines()
-    assert lines[0] == "| # | Fund | Manager | Vintage | NAV ($M) | Score | Reasons | Source |"
-    assert lines[2].startswith("| 1 | Fund C | Manager fund c | 2014 | 20.0 | 0.90 | 12 years old;")
+    assert lines[0] == (
+        "| # | Fund | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score | Reasons "
+        "| Source |"
+    )
+    assert lines[2].startswith("| 1 | Fund C | Manager fund c | North America |  | 2014 | 20.0 | 1.50x | 0.90 | 12 years old;")
     assert lines[4].endswith("| operf_pe_2026Q2.pdf p.2 |")
     assert len(lines) == 5
     assert ranking_markdown(NO_MATCH_RUN) == ""
+
+
+def test_ranking_markdown_leaves_a_missing_tvpi_empty():
+    fund = {**_score("fund c", 20.0, 0.9), **_position("fund c", 20.0, corrected_fields=[])}
+    run = _run([_ranking_step({**fund, "tvpi_computed": None})])
+    assert "| 20.0 |  | 0.90 |" in ranking_markdown(run)
 
 
 def test_export_markdown_without_shortlisted_funds():
@@ -262,8 +282,8 @@ def test_shortlist_rows_new_run():
     first, second = shortlist_rows(ranked_table(_new_run()), saved)
     assert first == {
         "#": 1, "Fund": "Fund C (corrected)", "Manager": "Manager fund c",
-        "Region": "North America", "Vintage": 2014, "NAV $M": 20.0, "TVPI": 1.5, "Score": 0.9,
-        "Why": "12 years old", "Source": "operf_pe_2026Q2.pdf p.2",
+        "Region": "North America", "Strategy": "", "Vintage": 2014, "NAV $M": 20.0, "TVPI": 1.5, "Score": 0.9,
+        "Why": "12 years old", "Source": "2026Q2 p.2",
         "Decision": "undecided", "Note": "",
     }
     assert (second["Fund"], second["Why"]) == ("Fund B", "9 years old")
@@ -277,6 +297,43 @@ def test_shortlist_rows_old_run_takes_details_from_the_search():
         (2, "Fund B", "North America", "undecided"),
         (3, "Fund A (corrected)", "North America", "drop"),
     ]
+
+
+@pytest.mark.parametrize(("fund", "label"), [
+    ({"strategy": "buyout", "vehicle_type": "direct", "is_evergreen": False}, "Buyout"),
+    ({"strategy": "buyout", "vehicle_type": "co_investment", "is_evergreen": False},
+     "Buyout · co-invest"),
+    ({"strategy": "venture", "vehicle_type": "fund_of_funds", "is_evergreen": False},
+     "Venture · fund of funds"),
+    ({"strategy": "other", "vehicle_type": "secondaries", "is_evergreen": False},
+     "Other · secondaries"),
+    ({"strategy": "growth", "vehicle_type": "direct", "is_evergreen": True}, "Growth · evergreen"),
+    ({"strategy": "buyout", "vehicle_type": "co_investment", "is_evergreen": True},
+     "Buyout · co-invest · evergreen"),
+    ({"strategy": None, "vehicle_type": None, "is_evergreen": None}, ""),  # old run, no data
+    ({}, ""),
+])
+def test_strategy_label(fund, label):
+    assert strategy_label(fund) == label
+
+
+def test_strategy_shown_in_table_and_export_for_new_and_old_runs():
+    details = {"strategy": "buyout", "vehicle_type": "co_investment", "is_evergreen": False}
+    position = _position("fund c", 20.0, corrected_fields=[], **details)
+    new = _run([_ranking_step({**_score("fund c", 20.0, 0.9), **position})])
+    old = _run([
+        AgentStep(name="search_positions", input={}, duration_s=0.1,
+                  output={"as_of": "2026-06-30", "total": 1, "truncated": False,
+                          "positions": [position]}),
+        AgentStep(name="score_positions", input={}, duration_s=0.1,
+                  output=[_score("fund c", 20.0, 0.9)]),
+    ])
+    for run in (new, old):
+        [row] = shortlist_rows(ranked_table(run), {})
+        assert list(row)[3:5] == ["Region", "Strategy"]
+        assert row["Strategy"] == "Buyout · co-invest"
+        md = export_markdown(run, {"fund c": {"decision": "shortlist", "note": ""}})
+        assert "| 1 | Fund C | Manager fund c | North America | Buyout · co-invest | 2014 |" in md
 
 
 def test_candidate_total_new_old_and_unranked_runs():

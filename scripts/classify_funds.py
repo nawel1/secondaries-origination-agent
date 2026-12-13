@@ -66,11 +66,14 @@ def load_or_classify(funds: list[dict]) -> list[FundProfile]:
 
     if n_dropped or new or not CACHE_PATH.exists():
         now = datetime.now(UTC).isoformat()
+        versions = cache.get("prompt_versions") or [cache.get("prompt_version", PROMPT_PATH.stem)]
+        if new and PROMPT_PATH.stem not in versions:
+            versions = [*versions, PROMPT_PATH.stem]
         cache = {
             "created_at": cache.get("created_at", now),
             "updated_at": now,
             "model": MODEL,
-            "prompt_version": PROMPT_PATH.stem,
+            "prompt_versions": versions,
             "profiles": [p.model_dump() for p in profiles],
         }
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)

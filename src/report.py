@@ -3,8 +3,11 @@
 from src.agent import AgentRun
 from src.schemas import Mandate
 
-POSITION_FIELDS = ["manager", "region", "vintage", "nav_musd", "tvpi_computed", "source_file",
-                   "source_page"]
+POSITION_FIELDS = ["manager", "region", "strategy", "vehicle_type", "is_evergreen", "vintage",
+                   "nav_musd", "tvpi_computed", "source_file", "source_page"]
+# Vehicle types worth showing: "direct" is the default.
+VEHICLE_LABELS = {"co_investment": "co-invest", "fund_of_funds": "fund of funds",
+                  "secondaries": "secondaries"}
 # Stored decision -> label shown in the app.
 DECISION_LABELS = {"undecided": "undecided", "shortlist": "keep", "reject": "drop"}
 
@@ -12,6 +15,18 @@ DECISION_LABELS = {"undecided": "undecided", "shortlist": "keep", "reject": "dro
 def _region(region: str | None) -> str:
     """'north_america' -> 'North America'."""
     return (region or "").replace("_", " ").title()
+
+
+def strategy_label(fund: dict) -> str:
+    """E.g. "Buyout", "Buyout · co-invest", "Growth · evergreen"; empty if not recorded."""
+    if not fund.get("strategy"):
+        return ""
+    parts = [fund["strategy"].capitalize()]
+    if vehicle := VEHICLE_LABELS.get(fund.get("vehicle_type")):
+        parts.append(vehicle)
+    if fund.get("is_evergreen"):
+        parts.append("evergreen")
+    return " · ".join(parts)
 
 
 def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
@@ -42,21 +57,13 @@ def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
     return applied, list(mandate.unsupported_criteria)
 
 
-def region_notes(mandate: Mandate | None) -> list[str]:
-    """Lines explaining how the region criteria were applied."""
-    if mandate is None:
-        return []
-    notes = []
-    if "other" in mandate.regions + mandate.exclude_regions:
-        notes.append('Region "Other" means Latin America in this portfolio.')
-    global_in = "global" not in mandate.exclude_regions and (
-        not mandate.regions or "global" in mandate.regions
-    )
-    if mandate.exclude_regions and global_in:
-        notes.append(
-            "Global funds are kept: they may have some exposure to the excluded regions."
-        )
-    return notes
+def global_note(mandate: Mandate | None) -> str | None:
+    """Warning that global funds pass a region exclusion; None if none can be in the ranking."""
+    if mandate is None or not mandate.exclude_regions or "global" in mandate.exclude_regions:
+        return None
+    if mandate.regions and "global" not in mandate.regions:
+        return None
+    return "Global funds are kept: they may have some exposure to the excluded regions."
 
 
 def corrected_label(fields: list[str]) -> str:
@@ -135,6 +142,14 @@ def split_reasons(rows: list[dict]) -> tuple[list[str], list[list[str]]]:
     return shared, [[x for x in r["reasons"] if x not in shared] for r in rows]
 
 
+def _short_source(fund: dict) -> str:
+    """'operf_pe_2026Q2.pdf', 7 -> '2026Q2 p.7', to keep the app table narrow."""
+    if not fund["source_file"]:
+        return ""
+    quarter = fund["source_file"].removeprefix("operf_pe_").removesuffix(".pdf")
+    return f"{quarter} p.{fund['source_page']}"
+
+
 def shortlist_rows(rows: list[dict], validations: dict[str, dict]) -> list[dict]:
     """ranked_table rows as shown in the app, with the saved decision and note."""
     _, own_reasons = split_reasons(rows)
@@ -146,12 +161,13 @@ def shortlist_rows(rows: list[dict], validations: dict[str, dict]) -> list[dict]
             "Fund": r["fund_name"] + (" (corrected)" if r["corrected_fields"] else ""),
             "Manager": r["manager"] or "",
             "Region": _region(r["region"]),
+            "Strategy": strategy_label(r),
             "Vintage": r["vintage"],
             "NAV $M": r["nav_musd"],
             "TVPI": r["tvpi_computed"],
             "Score": r["score"],
             "Why": "; ".join(reasons),
-            "Source": f"{r['source_file']} p.{r['source_page']}" if r["source_file"] else "",
+            "Source": _short_source(r),
             "Decision": DECISION_LABELS[saved["decision"]],
             "Note": saved["note"],
         })
@@ -187,7 +203,8 @@ def _cell(text: object) -> str:
     return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
-RANKING_COLUMNS = ["#", "Fund", "Manager", "Vintage", "NAV ($M)", "Score", "Reasons", "Source"]
+RANKING_COLUMNS = ["#", "Fund", "Manager", "Region", "Strategy", "Vintage", "NAV ($M)", "TVPI",
+                   "Score", "Reasons", "Source"]
 
 
 def _ranking_cells(r: dict) -> list:
@@ -197,8 +214,9 @@ def _ranking_cells(r: dict) -> list:
         name += f" ({corrected_label(r['corrected_fields'])})"
     source = f"{r['source_file']} p.{r['source_page']}" if r["source_file"] else ""
     nav = f"{r['nav_musd']:.1f}" if r["nav_musd"] is not None else ""
-    return [r["rank"], name, r["manager"] or "", r["vintage"], nav, f"{r['score']:.2f}",
-            "; ".join(r["reasons"]), source]
+    tvpi = f"{r['tvpi_computed']:.2f}x" if r["tvpi_computed"] is not None else ""
+    return [r["rank"], name, r["manager"] or "", _region(r["region"]), strategy_label(r),
+            r["vintage"], nav, tvpi, f"{r['score']:.2f}", "; ".join(r["reasons"]), source]
 
 
 def _table(columns: list[str], rows: list[list]) -> list[str]:
@@ -222,7 +240,7 @@ def export_markdown(run: AgentRun, validations: dict[str, dict]) -> str:
     lines = ["# Secondaries shortlist", "", "## Mandate", ""]
     lines += [f"> {line}" for line in run.mandate_text.splitlines()] + [""]
     lines += ["## Criteria applied", ""] + [f"- {c}" for c in applied or ["none"]] + [""]
-    for note in region_notes(run.mandate):
+    if note := global_note(run.mandate):
         lines += [note, ""]
     lines += ["## Criteria not applied", ""] + [f"- {c}" for c in not_applied or ["none"]] + [""]
 

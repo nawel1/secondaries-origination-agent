@@ -23,7 +23,7 @@ from src.tools import (
     score_positions,
 )
 
-MANDATE_PROMPT_PATH = Path("prompts/mandate_v3.md")
+MANDATE_PROMPT_PATH = Path("prompts/mandate_v4.md")
 AGENT_PROMPT_PATH = Path("prompts/agent_v4.md")
 MAX_TOKENS = 4096
 TOP_N = 10  # funds returned by the ranking
@@ -85,7 +85,11 @@ def parse_mandate(
     )
     if response.parsed_output is None:
         raise ValueError(f"mandate not parsed (stop_reason={response.stop_reason})")
-    return response.parsed_output, response.usage
+    mandate = response.parsed_output
+    # The schema accepts "other" only so that older runs load: no buyer asks for it.
+    if "other" in mandate.regions + mandate.exclude_regions:
+        raise ValueError('mandate parsed with region "other", which is not a buyer criterion')
+    return mandate, response.usage
 
 
 def has_applicable_criteria(mandate: Mandate) -> bool:

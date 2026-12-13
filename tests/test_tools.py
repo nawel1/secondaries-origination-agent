@@ -107,6 +107,26 @@ def test_filter_exclusion_combined_with_included_values(conn):
     assert _candidates(conn, mandate) == ["advent international gpe x"]
 
 
+def test_filter_latin_america_included_and_excluded(tmp_path):
+    path = tmp_path / "latam.db"
+    w = sqlite3.connect(path)
+    create_schema(w)
+    for name, region in [("Latam Fund", "latin_america"), ("Global Fund", "global")]:
+        insert_position(w, make_position(fund_name=name), [])
+        insert_fund_profile(
+            w,
+            FundProfile(fund_key=name.lower(), manager="M", series=name, strategy="buyout",
+                        vehicle_type="direct", region=region, is_evergreen=False,
+                        confidence="high"),
+            ["region"],
+        )
+    w.commit()
+    w.close()
+    with connect_readonly(path) as ro:
+        assert _candidates(ro, Mandate(regions=["latin_america"])) == ["latam fund"]
+        assert _candidates(ro, Mandate(exclude_regions=["latin_america"])) == ["global fund"]
+
+
 def test_filter_older_report(conn):
     assert [r["nav_musd"] for r in _matching_rows(conn, Mandate(), Q1)] == [200.0]
 

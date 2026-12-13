@@ -165,7 +165,8 @@
 - Each fund (fund_key from the `fund_latest` view) is classified once from its name and
   vintage by Claude (prompt classify_v2, batches of 50). Results are cached in
   data/interim/fund_profiles__classify_v2__claude-sonnet-5-5.json. The cache is
-  incremental: only new fund_keys are sent to the model.
+  incremental: only new fund_keys are sent to the model, with prompt classify_v3, which
+  adds region latin_america. The cache file keeps its name.
 - On the 454 funds of 2024-2026: 276 high, 161 medium, 17 low confidence. The model
   flagged no fund as evergreen.
 - Manual review, in data/eval/fund_profiles_corrections.csv (`fund_key,field,value`),
@@ -175,11 +176,12 @@
   - all funds with region "other".
   Funds with a NAV below $1M in the latest report were skipped (nothing left to sell),
   as were the 40 funds of data/eval/classification_eval_funds.csv (kept blind for evaluation).
-  Result: 15 funds corrected in this review; 26 in total after the series and evaluation
-  corrections below (as printed by build_db).
+  Result: 15 funds corrected in this review; 30 in total after the series, evaluation and
+  latin_america corrections below (as printed by build_db).
 - Findings:
-  - In this portfolio, region "other" means Latin America (Advent Latin American, Exxel).
-    The vocabulary has no latin_america value; adding one would need a new prompt version.
+  - The 5 funds that classify_v2 put in region "other" and that stay there after review are
+    all Latin American (Advent Latin American, Exxel). They were set to latin_america through
+    the corrections file; "other" is kept for funds with no dedicated region (none today).
   - A fund program and its co-investment vehicles must be in different series
     (Pathway Private Equity Fund III-B vs the III-Co tranches), otherwise the co-investments
     count as successor funds in the re-up signal.

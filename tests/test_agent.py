@@ -157,6 +157,20 @@ def test_mandate_with_only_an_exclusion_is_ranked(conn):
     assert run.steps[0].output["total_candidates"] == 1
 
 
+@pytest.mark.parametrize("field", ["regions", "exclude_regions"])
+def test_parsed_region_other_ends_the_run_as_error(conn, field):
+    client = FakeClient(Mandate(strategies=["buyout"], **{field: ["other"]}), [])
+    run = _run(client, conn)
+    assert run.status == "error"
+    assert 'mandate parsed with region "other"' in run.error
+    assert (run.steps, client.create_calls) == ([], [])
+
+
+def test_parsed_strategy_other_is_accepted(conn):
+    run = _run(FakeClient(Mandate(strategies=["other"]), []), conn)
+    assert run.status == "ok"
+
+
 def test_table_and_export_read_the_ranking_step(conn):
     run = _run(FakeClient(BUYOUT, [_response([_text("Done.")], "end_turn")]), conn)
     [row] = ranked_table(run)
@@ -264,7 +278,7 @@ def test_parse_mandate_uses_the_given_prompt(tmp_path):
 
     assert calls[0]["system"] == "Test mandate prompt."
     assert calls[1]["system"].startswith("# Role")
-    assert "exclude_regions" in calls[1]["system"]  # default is mandate_v3
+    assert "latin_america" in calls[1]["system"]  # default is mandate_v4
 
 
 # One valid value per filter field; a new Mandate field fails here until it is added.

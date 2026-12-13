@@ -14,9 +14,9 @@ from src.report import (
     coverage,
     criteria,
     export_markdown,
+    global_note,
     plain,
     ranked_table,
-    region_notes,
     shortlist_rows,
     split_reasons,
 )
@@ -104,7 +104,7 @@ if run_id:
         st.subheader(f"{coverage(run)} · report {run.as_of}")
     applied, not_applied = criteria(run.mandate)
     st.markdown(plain(f"**Criteria applied:** {' · '.join(applied) or 'none'}"))
-    for note in region_notes(run.mandate):
+    if note := global_note(run.mandate):
         st.markdown(note)
     if not_applied:
         st.warning(plain(f"**Not applied:** {' · '.join(not_applied)}"))
@@ -126,20 +126,22 @@ if run_id:
             disabled=[c for c in table[0] if c not in ("Decision", "Note")],
             # Widths keep Decision and Note on screen on a laptop.
             column_config={
-                "#": st.column_config.NumberColumn(width=35),
-                "Fund": st.column_config.TextColumn(width=195),
-                "Manager": st.column_config.TextColumn(width=105),
-                "Region": st.column_config.TextColumn(width=100),
+                "#": st.column_config.NumberColumn(width=30),
+                "Fund": st.column_config.TextColumn(width=170),
+                "Manager": st.column_config.TextColumn(width=95),
+                "Region": st.column_config.TextColumn(width=98),
+                "Strategy": st.column_config.TextColumn(width=135),
                 "Vintage": st.column_config.NumberColumn(width=62, format="%d"),
                 "NAV $M": st.column_config.NumberColumn(width=62, format="%.1f"),
                 "TVPI": st.column_config.NumberColumn(
                     width=55, format="%.2fx", help="Computed: (distributed + NAV) / contributed"),
                 "Score": st.column_config.NumberColumn(
                     width=55, format="%.2f", help="Likelihood of a sale, 0 to 1. Not a valuation."),
-                "Why": st.column_config.TextColumn(width=100),
-                "Source": st.column_config.TextColumn(width=165),
+                "Why": st.column_config.TextColumn(width=92),
+                "Source": st.column_config.TextColumn(
+                    width=88, help="Quarter and page of the OPERF report (operf_pe_<quarter>.pdf)"),
                 "Decision": st.column_config.SelectboxColumn(
-                    "Decision ▾", width=110, help="Double-click to choose keep or drop",
+                    "Decision ▾", width=105, help="Double-click to choose keep or drop",
                     options=list(DECISION_LABELS.values()), required=True),
                 "Note": st.column_config.TextColumn("Note ✎", help="Double-click to add a note"),
             },
