@@ -1,16 +1,22 @@
 # Data notes
-
+ 
 ## OPERF quarterly private equity reports
 - Source: Oregon Treasury, Performance & Holdings page.
   https://www.oregon.gov/treasury/invested-for-oregon/Pages/Performance-Holdings.aspx
   The page lists Q1 2021 to Q2 2026. The OPERF archive page only holds monthly reports,
   so earlier quarterly PE reports are not used.
 - Period used: Q1 2021 to Q2 2026 (22 quarters). Ranking uses the latest quarter (Q2 2026).
+- Publication lag: private equity NAVs come from the general partners' quarterly
+  statements, so a report is published months after its date. In December 2026 the page
+  had no Q3 2026 report yet.
+- Adding a quarter: put the PDF in data/raw/ as operf_pe_YYYYQn.pdf, add its row to
+  config/allocation.csv, then run build_db (extracts the new report), classify_funds
+  (new funds only, classify_v3), and build_db again.
 - Units: millions of USD. The "As of" date appears at the top of every page.
 - Columns: Vintage Year, Partnership, Capital Commitment, Total Capital Contributed,
   Total Capital Distributed, Fair Market Value, Total Value Multiple, IRR.
 - Figures are net of fees.
-
+ 
 ### Footnotes (checked on the Q1 2021, Q1 2024 and Q2 2026 reports)
 - Asterisk (*): fund sold in the secondary market. Its reported performance is not
   representative of the performance it would have had if held to natural liquidation.
@@ -27,14 +33,14 @@
   in Q1 2021 (page 8), a new commitment with nothing called yet. The reports give no
   legend for it. It is accepted by the row-count check and not interpreted: only "*"
   means sold.
-
+ 
 ### Normal cases that must not be rejected
 - Contributed > commitment (fees, recycled distributions). Examples: Aurora Equity Partners II,
   The Baring Asia Private Equity Fund VI (130.0 committed, 147.1 contributed).
 - NAV = 0: fund fully realized or sold. Excluded from ranking, kept in the database.
 - Contributed = 0: fund not yet started (e.g. Advent International GPE XI SCSp). Excluded
   from ranking, but used for the re-up signal.
-
+ 
 ### Formatting quirks within reports
 - Negative amounts are written in parentheses: "($3.5)" means -3.5
   (e.g. BDCM Opportunity Fund NAV, Q2 2026). Negative IRRs use a minus sign: "-24.8%".
@@ -53,7 +59,7 @@
   (vintage 2017), named "Novalpina Capital Fund I" in 2021 and renamed after its LPs
   replaced the general partner in 2021. Such names cannot be classified from the name
   alone; see the corrections file.
-
+ 
 ### Variations across quarters
 - Fund renames are mapped in config/fund_aliases.csv (old fund_key -> latest fund_key):
   - AEP IV OPERS Co-Investments (2024) -> AEP IV OPERF Co-Investments (2025);
@@ -77,7 +83,7 @@
 - File naming: original file names were inconsistent across years (FOIA-..., OPERF-...,
   1Q23-..., underscores and hyphens). All quarterly PE reports were renamed to a single
   format in data/raw/: operf_pe_YYYYQn.pdf.
-
+ 
 ### Funds sold in the secondary market (asterisk)
 - 94 funds are marked with an asterisk in the Q2 2026 report. Sold funds stay in later
   reports, so all past sales accumulate in the latest one.
@@ -112,7 +118,7 @@
 - A sale needs something to sell: Warburg Pincus Private Equity X (June 2021) had a NAV
   of 0.0 in the previous report, so it was not a candidate and no score could rank it.
   The score evaluation therefore uses 17 sales in 4 decisions.
-
+ 
 ## Extraction
 - pdfplumber keeps each table row on one text line, with asterisks and "n.m." preserved.
   Page text (not images) is sent to Claude.
@@ -126,7 +132,7 @@
   included.
 - Full extraction takes a while (about 4 sequential API calls per page); results are cached
   in data/interim/ so the database can be rebuilt without new API calls.
-
+ 
 ## Quality checks (src/checks.py)
 - 0 rejected rows in the 22 reports.
 - Row count: rows starting with a vintage (optionally after "*" or "#") in the page text
@@ -146,7 +152,7 @@
   NAV 23,272.2 vs 23,271.9). The gaps are rounding on 387 rows.
 - contributed_above_commitment is informational: common and normal in private equity.
 - In Q1 2024 to Q2 2026: 51 rows to review, all with a negative NAV.
-
+ 
 ## OPERF monthly allocation reports
 - Not stored in the repository. One row per quarter end is copied by hand into
   config/allocation.csv, with the source URL on each row.
@@ -160,7 +166,9 @@
 - Private equity was above its upper bound from March to September 2021 (24.1% to 26.4%
   vs 21.5%), in June 2022 (28.0%) and from June 2023 to September 2024 (27.8% to 28.6%),
   then declined to 23.1% in June 2026.
-
+- build_db stops if a report date has no row in config/allocation.csv, instead of
+  silently using the previous quarter.
+ 
 ## Fund classification
 - Each fund (fund_key from the `fund_latest` view) is classified once from its name and
   vintage by Claude (prompt classify_v2, batches of 50). Results are cached in
@@ -179,9 +187,9 @@
   Result: 15 funds corrected in this review; 30 in total after the series, evaluation and
   latin_america corrections below (as printed by build_db).
 - Findings:
-  - The 5 funds that classify_v2 put in region "other" and that stay there after review are
-    all Latin American (Advent Latin American, Exxel). They were set to latin_america through
-    the corrections file; "other" is kept for funds with no dedicated region (none today).
+  - The 5 funds that classify_v2 put in region "other" are all Latin American (Advent
+    Latin American VI C, VII and VIII, Exxel Capital Partners V and VI). They were set to
+    latin_america through the corrections file.
   - A fund program and its co-investment vehicles must be in different series
     (Pathway Private Equity Fund III-B vs the III-Co tranches), otherwise the co-investments
     count as successor funds in the re-up signal.
@@ -203,13 +211,22 @@
     Partners I and II were made after labelling, from the evaluation's own findings.
     Accuracy is computed on the raw model output, so it is unaffected (checked by
     re-running the evaluation).
-  - Exclusions ("outside North America", "except venture") are applied literally:
-  only funds labelled with the excluded value are removed. Each fund has a single
-  region label, so a "global" fund is kept even though it may invest partly in the
-  excluded region; the interface says so. The OPERF reports give no geographic
-  breakdown per fund. With look-through data (portfolio holdings or a commercial
-  database), mandates could set exposure limits as a share of NAV instead.
-
+ 
+## Mandates and filters
+- Regions: north_america, europe, asia, latin_america, global, other. "other" is for funds
+  with no dedicated region (none today). The mandate parser never outputs "other": a new
+  mandate containing it is rejected in code. Regions outside the vocabulary (Africa,
+  Middle East) and countries (China) are reported as unsupported.
+- Exclusions (exclude_regions, exclude_strategies, exclude_vehicle_types, from prompt
+  mandate_v3) are applied by the code, literally: only funds labelled with the excluded
+  value are removed. Each fund has a single region label, so a "global" fund is kept for
+  "outside North America" even though it may invest partly there; the interface says so.
+  The OPERF reports give no geographic breakdown per fund. With look-through data
+  (portfolio holdings or a commercial database), mandates could set exposure limits as
+  a share of NAV instead.
+- Not in the data: manager names as a filter, sectors, and the secondary discount (a
+  negotiated price, absent from LP reports). They are reported as not applied.
+ 
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
   No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in
