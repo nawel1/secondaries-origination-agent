@@ -44,7 +44,7 @@ def read_funds(conn: sqlite3.Connection) -> list[dict]:
 
 
 def read_series(conn: sqlite3.Connection) -> set[tuple[str, str]]:
-    """(manager, series) of the OPERF funds, corrections applied."""
+    """(manager, series) of every classified fund, corrections applied."""
     return {tuple(r) for r in conn.execute("SELECT DISTINCT manager, series FROM fund_profiles")}
 
 

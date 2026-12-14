@@ -295,11 +295,19 @@ def report_dates(conn: sqlite3.Connection) -> list[date]:
 
 
 def read_scoring_inputs(
-    conn: sqlite3.Connection, as_of: date
+    conn: sqlite3.Connection, as_of: date, lp: str = "OPERF"
 ) -> tuple[list[dict], dict[str, FundProfile], list[dict]]:
-    """OPERF: positions of the report at as_of, fund profiles by fund_key, allocation rows."""
+    """Positions of one LP, fund profiles by fund_key, allocation rows of that LP.
+
+    OPERF: its report at as_of. Another LP: its latest report on or before as_of; a vintage can
+    be null (nothing invested yet).
+    """
     conn.row_factory = sqlite3.Row
     positions = [
+        {**{k: f[k] for k in ("fund_key", "fund_name", "vintage", "nav_musd")},
+         "sold_secondary": False}  # no marker in these reports: a sold fund has no NAV left
+        for f in read_other_lp_funds(conn, as_of) if f["lp"] == lp
+    ] if lp != "OPERF" else [
         {**dict(r), "sold_secondary": bool(r["sold_secondary"])}
         for r in conn.execute(
             "SELECT fund_key, fund_name, vintage, nav_musd, sold_secondary "
@@ -315,7 +323,7 @@ def read_scoring_inputs(
         {**dict(r), "as_of": date.fromisoformat(r["as_of"])}
         for r in conn.execute(
             "SELECT as_of, actual_pct, target_pct, range_high_pct FROM allocation "
-            "WHERE lp = 'OPERF'"
+            "WHERE lp = ?", (lp,)
         )
     ]
     return positions, profiles, allocation

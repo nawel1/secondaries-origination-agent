@@ -14,14 +14,16 @@ PDF -> extraction -> checks -> data/portfolio.db -> classification (+ correction
 -> rule-based score -> agent -> Streamlit UI with human validation.
 One extraction function per source, both returning Position records: Claude for OPERF
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
-OPERF rows go to the positions table, the only one ranked; WSIB rows to other_lp_positions, then added up by fund in other_lp_funds (src/other_lp.py).
+OPERF rows go to the positions table, the only one the agent ranks; WSIB rows to
+other_lp_positions, then added up by fund in other_lp_funds (src/other_lp.py). score_lps
+(src/tools.py) scores each LP with its own allocation and successors; not in the agent yet.
 fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,
 then identical names in code, then Claude among the candidates the code proposes.
 The code parses the mandate, ranks every candidate (score_positions) and passes the
 ranking to the model, whose only tool is get_manager_history. Runs and decisions are
 stored in data/runs.db.
 Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
-classify_v2), match_v1, mandate_v4, agent_v4.
+classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v4, agent_v4.
 
 ## Rules
 - The LLM extracts, classifies and explains. Code computes and ranks. The model may
@@ -39,7 +41,8 @@ classify_v2), match_v1, mandate_v4, agent_v4.
 - Adding an OPERF quarter: put the PDF in data/raw/operf/, add its OPERF and WSIB rows to
   config/allocation.csv (target in force at that date), then build_db, classify_funds, build_db. Adding a WSIB report: put the
   PDF in data/raw/wsib/, add it to WSIB_PATHS in scripts/build_db.py, then build_db. In both
-  cases, if build_db warns about funds to match: match_funds, build_db.
+  cases, if build_db warns about funds to match: match_funds, build_db. If it then warns about
+  funds to classify: classify_other_lp, build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.
 - IRR is never used in the score. Use the computed TVPI, never the printed one.
 - The API key comes only from ANTHROPIC_API_KEY. No API calls in tests.

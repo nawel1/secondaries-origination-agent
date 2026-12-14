@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from pathlib import Path
 
@@ -5,7 +6,12 @@ import pytest
 
 from scripts import build_db
 from scripts.build_db import apply_fund_aliases, check_allocation_dates
-from src.db import create_schema, insert_position
+from src.db import (
+    create_schema,
+    insert_fund_match,
+    insert_other_lp_position,
+    insert_position,
+)
 from tests.helpers import make_position
 
 
@@ -98,3 +104,35 @@ def test_report_without_allocation_stops_the_build_before_anything_changes(tmp_p
     with pytest.raises(ValueError, match=r"no allocation row for OPERF 2026-09-30 \(operf_pe_2026Q3.pdf\)"):
         build_db.main()
     assert db.read_bytes() == b"existing database"
+
+
+def _profiles(path: Path, *keys: str) -> Path:
+    path.write_text(json.dumps({"profiles": [
+        {"fund_key": k, "manager": "M", "series": k, "series_number": None, "strategy": "growth",
+         "vehicle_type": "direct", "region": "other", "is_evergreen": False, "confidence": "low"}
+        for k in keys]}), encoding="utf-8")
+    return path
+
+
+def test_profiles_of_both_caches_are_loaded_and_corrected(tmp_path):
+    caches = [_profiles(tmp_path / "operf.json", "vip iv"),
+              _profiles(tmp_path / "wsib.json", "wsib: bgh"), tmp_path / "absent.json"]
+    corrections = tmp_path / "corrections.csv"
+    corrections.write_text("fund_key,field,value\nwsib: bgh,region,asia\n"
+                           "wsib: bgh,is_evergreen,true\n", encoding="utf-8")
+    conn = _db()
+    build_db.load_fund_profiles(conn, caches, corrections)
+    rows = conn.execute("SELECT fund_key, region, is_evergreen, corrected_fields "
+                        "FROM fund_profiles ORDER BY fund_key").fetchall()
+    assert rows == [("vip iv", "other", 0, "[]"),
+                    ("wsib: bgh", "asia", 1, '["is_evergreen", "region"]')]
+
+
+def test_build_warns_about_funds_of_another_lp_to_classify(capsys):
+    conn = _db()
+    insert_other_lp_position(conn, make_position(lp="WSIB", fund_name="New Fund", vintage=None))
+    insert_fund_match(conn, {"lp": "WSIB", "fund_name": "New Fund", "fund_key": None,
+                             "match_type": None, "confidence": None, "method": "code",
+                             "reason": None})
+    build_db.load_other_lp_funds(conn)
+    assert "1 funds to classify, WSIB cannot be scored" in capsys.readouterr().out

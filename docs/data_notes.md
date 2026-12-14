@@ -124,7 +124,7 @@
   by Hamilton Lane. Files: data/raw/wsib/wsib_YYYYQn.pdf. Only Q2 2026 is loaded
   (WSIB_PATHS in scripts/build_db.py); Q2 2024, Q2 2025 and Q4 2025 were only read as a test.
 - WSIB rows are in other_lp_positions, never in positions (OPERF). They show which OPERF funds
-  WSIB also holds; ranking WSIB's own positions is being added (not used by the score yet).
+  WSIB also holds; WSIB's own positions are scored too (score_lps), but the agent and the app do not use it yet.
 - Seven pages: page 1 is text, pages 2 to 7 are one table ("Performance Summary By Strategy").
 - Columns: Investment Name, Initial Investment Date, Capital Committed, Paid-in Capital (A),
   Unfunded Commitment, Current Market Value (B), Capital Distributed (C), Total Value (B+C),
@@ -345,8 +345,31 @@ Same investment date and commitment before and after:
 - Policy: Oceania (Australia, New Zealand) is region asia, as is usual in private equity. The
   prompt does not define it, so the model answered other for BGH Capital Fund I and II. Fund II
   is labelled asia by hand and counts as a disagreement in the evaluation (raw output). Both
-  funds are to be set to asia in fund_profiles_corrections.csv. A prompt version that defines
+  funds are set to asia in fund_profiles_corrections.csv. A prompt version that defines
   Oceania should say asia.
+
+- Manual corrections (9 funds), made after the blind labels, from the raw answers; the
+  evaluation uses the raw output:
+  - Renamed programs, which would give a false "no successor": Warburg Pincus Global Growth, 14
+    and 15 follow Private Equity XII; China-Southeast Asia II follows China; FountainVest Capital
+    Partners III and IV follow China Growth Capital I and II.
+  - BGH Capital Fund I and II: region asia (policy above).
+  - Evergreen Park Investment Fund ($7.0B, the largest WSIB-only position): see below.
+- Evergreen Park is an open-ended vehicle managed by Fisher Lynch Capital, with WSIB as its only
+  LP. It buys mid-market buyout and growth funds, mainly on the secondary market: WSIB is itself a
+  secondary buyer. Set to secondaries, buyout, evergreen. Its score is 0 (5 years old, and an
+  evergreen fund has no successor signal).
+
+### Scoring several LPs (score_lps in src/tools.py, `python -m scripts.score`)
+- Same formula for each LP, with its own allocation and its own successor funds: a fund both LPs
+  hold can have a successor in one portfolio only (5 of the 60 shared candidates in Q2 2026).
+- Q2 2026: 209 OPERF and 223 WSIB candidates. WSIB is just under its 2026 target (26.9% vs
+  27.0%), so it has no allocation pressure: its best score is 0.50, and 28 OPERF funds are above.
+- Known limitation: a co-investment vehicle has no successor by construction, because the next
+  main fund is not one. Example: Silver Lake III SL SPV-2 shows "no successor" although WSIB
+  also holds Silver Lake VI and VII.
+- The score was only evaluated on OPERF's past sales. WSIB does not mark sold funds, so its
+  ranking cannot be evaluated the same way.
 
 ## Mandates and filters
 - Regions: north_america, europe, asia, latin_america, global, other. "other" is for funds

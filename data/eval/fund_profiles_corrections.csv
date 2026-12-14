@@ -40,3 +40,15 @@ advent latin american private equity fund vii,region,latin_america
 advent latin american private equity fund viii lp,region,latin_america
 exxel capital partners v,region,latin_america
 exxel capital partners vi,region,latin_america
+wsib: warburg pincus global growth,series,Warburg Pincus Private Equity
+wsib: warburg pincus global growth 14,series,Warburg Pincus Private Equity
+wsib: warburg pincus global growth 15,series,Warburg Pincus Private Equity
+wsib: warburg pincus china,series,Warburg Pincus China-Southeast Asia
+wsib: fountainvest china growth capital fund,series,FountainVest Capital Partners
+wsib: fountainvest china growth capital fund ii,series,FountainVest Capital Partners
+wsib: bgh capital fund i,region,asia
+wsib: bgh capital fund ii,region,asia
+wsib: evergreen park investment fund,manager,Fisher Lynch Capital
+wsib: evergreen park investment fund,vehicle_type,secondaries
+wsib: evergreen park investment fund,strategy,buyout
+wsib: evergreen park investment fund,is_evergreen,true

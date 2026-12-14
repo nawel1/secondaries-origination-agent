@@ -12,6 +12,7 @@ from pathlib import Path
 
 from src.checks import check_position, check_totals, count_fund_rows, expected_as_of
 from src.classify import CACHE_PATH as PROFILES_CACHE_PATH
+from src.classify import OTHER_LP_CACHE_PATH
 from src.db import (
     create_schema,
     insert_allocation,
@@ -205,11 +206,11 @@ def apply_fund_aliases(conn: sqlite3.Connection, csv_path: Path) -> None:
 
 
 def load_fund_profiles(
-    conn: sqlite3.Connection, cache_path: Path, corrections_path: Path
+    conn: sqlite3.Connection, cache_paths: list[Path], corrections_path: Path
 ) -> None:
-    """Insert cached profiles with manual corrections applied."""
-    cache = json.loads(cache_path.read_text(encoding="utf-8"))
-    profiles = [FundProfile.model_validate(p) for p in cache["profiles"]]
+    """Insert cached profiles (OPERF funds, funds only another LP holds), corrections applied."""
+    profiles = [FundProfile.model_validate(p) for path in cache_paths if path.exists()
+                for p in json.loads(path.read_text(encoding="utf-8"))["profiles"]]
     with corrections_path.open(encoding="utf-8", newline="") as f:
         corrections = list(csv.DictReader(f))
     n_corrected = 0
@@ -235,7 +236,7 @@ def load_fund_matches(
 
 def load_other_lp_funds(conn: sqlite3.Connection) -> None:
     """Group the positions of the other LPs by fund. Needs fund_matches; a fund still to be
-    matched is left out."""
+    matched is left out. Needs fund_profiles for its warning."""
     conn.row_factory = sqlite3.Row
     vintages = {r["fund_key"]: r["vintage"]
                 for r in conn.execute("SELECT fund_key, vintage FROM fund_latest")}
@@ -250,6 +251,10 @@ def load_other_lp_funds(conn: sqlite3.Connection) -> None:
             insert_other_lp_fund(conn, fund)
         print(f"other_lp_funds: {lp} {as_of}, {len(rows)} rows -> {len(funds)} funds, "
               f"{sum(f['held_by_operf'] for f in funds)} also held by OPERF")
+        known = {r[0] for r in conn.execute("SELECT fund_key FROM fund_profiles")}
+        if n_new := sum(f["fund_key"] not in known for f in funds):
+            print(f"  WARNING {n_new} funds to classify, {lp} cannot be scored: run "
+                  "scripts.classify_other_lp, then build_db")
         undated = [f["fund_name"] for f in funds if f["vintage"] is None and f["nav_musd"] > 0]
         if undated:
             print(f"  WARNING no vintage, cannot be ranked: {', '.join(undated)}")
@@ -273,7 +278,7 @@ def main() -> None:
                 insert_other_lp_position(conn, position)
             print(f"{pages[0].source_file}: {len(positions)} positions, totals match")
         apply_fund_aliases(conn, ALIASES_PATH)
-        load_fund_profiles(conn, PROFILES_CACHE_PATH, CORRECTIONS_PATH)
+        load_fund_profiles(conn, [PROFILES_CACHE_PATH, OTHER_LP_CACHE_PATH], CORRECTIONS_PATH)
         load_fund_matches(conn, MATCHES_CACHE_PATH, MATCH_CORRECTIONS_PATH)
         load_other_lp_funds(conn)
         load_allocation(conn, ALLOCATION_PATH)

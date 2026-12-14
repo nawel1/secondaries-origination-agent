@@ -4,11 +4,14 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
+from scripts.build_db import load_other_lp_funds
 from src.db import (
     connect_readonly,
     create_schema,
     insert_allocation,
+    insert_fund_match,
     insert_fund_profile,
+    insert_other_lp_position,
     insert_position,
 )
 from src.schemas import FundProfile, Mandate
@@ -18,6 +21,7 @@ from src.tools import (
     ManagerHistoryInput,
     _matching_rows,
     get_manager_history,
+    score_lps,
     score_positions,
 )
 from tests.helpers import make_position
@@ -321,3 +325,72 @@ def test_filter_age_depends_on_report_date(tmp_path):
     with connect_readonly(path) as ro:
         assert _candidates(ro, mandate, date(2025, 6, 30)) == ["fund 2015"]
         assert _candidates(ro, mandate, date(2026, 6, 30)) == ["fund 2015", "fund 2016"]
+
+
+# Every LP
+
+SHARED, WSIB_ONLY = "advent international gpe viii", "wsib: advent international gpe ix"
+
+
+@pytest.fixture
+def two_lps(conn, tmp_path):
+    """The same portfolio, plus WSIB at Q2: GPE VIII, which OPERF also holds, and a fund of its
+    own. WSIB does not hold GPE X, the successor of GPE VIII for OPERF."""
+    path = tmp_path / "two.db"
+    w = sqlite3.connect(path)
+    conn.backup(w)
+    for name, key, nav in (("Advent International GPE VIII-B, L.P.", SHARED, 70.0),
+                           ("Old Alone Fund, L.P.", None, 40.0)):
+        insert_other_lp_position(w, make_position(
+            lp="WSIB", fund_name=name, vintage=None, nav_musd=nav, source_file="wsib.pdf",
+            initial_investment_date=date(2010, 5, 1)))
+        insert_fund_match(w, {"lp": "WSIB", "fund_name": name, "fund_key": key,
+                              "match_type": "parallel_vehicle" if key else None,
+                              "confidence": None, "method": "code", "reason": None})
+    insert_fund_profile(w, FundProfile(
+        fund_key="wsib: old alone fund", manager="Alone Partners", series="Old Alone Fund",
+        strategy="buyout", vehicle_type="direct", region="global", is_evergreen=False,
+        confidence="high"), [])
+    insert_allocation(w, {"lp": "WSIB", "as_of": "2026-06-30", "actual_pct": 26.9,
+                          "target_pct": 27.0, "range_low_pct": 22.0, "range_high_pct": 32.0,
+                          "source": "test"})
+    load_other_lp_funds(w)
+    w.commit()
+    w.close()
+    ro = connect_readonly(path)
+    yield ro
+    ro.close()
+
+
+def test_each_lp_is_scored_with_its_own_allocation_and_successors(two_lps):
+    scores = {(lp, s.fund_key): s for lp, s in score_lps(two_lps, Q2)}
+    operf, wsib = scores[("OPERF", SHARED)], scores[("WSIB", SHARED)]
+    assert (operf.non_reup_signal, wsib.non_reup_signal) == (0.0, 1.0)
+    assert (operf.vintage, wsib.vintage) == (2016, 2016)  # OPERF's vintage, not 2010
+    assert (operf.nav_musd, wsib.nav_musd) == (300.0, 70.0)
+    assert operf.allocation_pressure > 0 and wsib.allocation_pressure == 0.0
+    assert "PE allocation 26.9% vs 27.0% target" in wsib.reasons
+    alone = scores[("WSIB", "wsib: old alone fund")]
+    assert (alone.vintage, alone.score) == (2010, 0.5)  # both signals full, no pressure
+
+
+def test_other_lps_never_change_the_operf_ranking(conn, two_lps):
+    before, merged = score_lps(conn, Q2), score_lps(two_lps, Q2)
+    assert [s for lp, s in merged if lp == "OPERF"] == [s for _, s in before]
+    assert len(merged) == len(before) + 2
+    assert [s.score for _, s in merged] == sorted((s.score for _, s in merged), reverse=True)
+    # What the agent sees is OPERF only.
+    assert score_positions(two_lps, Mandate()) == score_positions(conn, Mandate())
+
+
+def test_no_other_lp_before_its_first_report(two_lps, tmp_path):
+    path = tmp_path / "q1.db"
+    w = sqlite3.connect(path)
+    two_lps.backup(w)
+    insert_allocation(w, {"as_of": "2026-03-31", "actual_pct": 24.7, "target_pct": 20.0,
+                          "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
+    assert {lp for lp, _ in score_lps(w, Q1)} == {"OPERF"}
+
+
+def test_similar_managers_are_operf_managers_only(two_lps):
+    assert get_manager_history(two_lps, "Alone")["similar_managers"] == []

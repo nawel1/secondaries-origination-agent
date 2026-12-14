@@ -137,3 +137,12 @@ def test_is_candidate():
     assert is_candidate({"nav_musd": 1.0, "sold_secondary": False})
     assert not is_candidate({"nav_musd": 0.99, "sold_secondary": False})
     assert not is_candidate({"nav_musd": 100.0, "sold_secondary": True})
+
+
+def test_fund_without_vintage_is_a_successor_but_never_ranked():
+    # Another LP has committed to the next fund and invested nothing yet.
+    positions = [_pos("fund iv", 2012), _pos("fund v", None, nav=0.0), _pos("undated", None)]
+    profiles = {k: _profile(k, "Fund") for k in ("fund iv", "fund v")}
+    profiles["undated"] = _profile("undated", "Other")
+    [score] = score_funds(AS_OF, positions, profiles, ALLOCATION)
+    assert (score.fund_key, score.non_reup_signal) == ("fund iv", 0.0)

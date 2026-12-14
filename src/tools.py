@@ -6,8 +6,8 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
-from src.db import latest_report_date, read_scoring_inputs
-from src.schemas import Mandate
+from src.db import latest_lp_reports, latest_report_date, read_scoring_inputs
+from src.schemas import FundScore, Mandate
 from src.scoring import score_funds
 
 
@@ -95,6 +95,18 @@ def score_positions(
     }
 
 
+def score_lps(conn: sqlite3.Connection, as_of: date) -> list[tuple[str, FundScore]]:
+    """(LP, score) of every candidate of every LP, best first.
+
+    Each LP is scored on its own: its allocation, its successor funds. Another LP than OPERF is
+    left out when all its reports are later than as_of. Not used by the agent yet.
+    """
+    lps = ["OPERF", *(lp for lp, report in latest_lp_reports(conn, as_of).items() if report)]
+    scores = [(lp, s) for lp in lps
+              for s in score_funds(as_of, *read_scoring_inputs(conn, as_of, lp))]
+    return sorted(scores, key=lambda x: (-x[1].score, -x[1].nav_musd, x[1].fund_key, x[0]))
+
+
 def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
     """All funds of a manager (case-insensitive), oldest vintage first.
 
@@ -122,8 +134,9 @@ def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
         similar = [
             r[0]
             for r in conn.execute(
-                "SELECT DISTINCT manager FROM fund_profiles "
-                "WHERE manager LIKE ? ESCAPE '!' ORDER BY manager LIMIT 5",
+                "SELECT DISTINCT fp.manager FROM fund_profiles fp "
+                "JOIN fund_latest fl ON fl.fund_key = fp.fund_key "  # OPERF funds only
+                "WHERE fp.manager LIKE ? ESCAPE '!' ORDER BY fp.manager LIMIT 5",
                 (f"%{escaped}%",),
             )
         ]
