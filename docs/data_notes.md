@@ -331,6 +331,21 @@ Same investment date and commitment before and after:
     Accuracy is computed on the raw model output, so it is unaffected (checked by
     re-running the evaluation).
  
+### Funds only WSIB holds (prompt classify_v4)
+- `python -m scripts.classify_other_lp`: 323 funds, 7 calls, $0.65. The script stops before a call
+  whose worst case would pass --max-cost. Raw answers are in
+  data/interim/fund_profiles__classify_v4__claude-sonnet-5-5.json.
+- classify_v4 also receives the known (manager, series) pairs, so that a successor fund gets the
+  same series name in both LPs, and the WSIB section as a hint for the strategy.
+- 194 high, 105 medium, 24 low confidence. 37 answers are flagged for review, 14 of them with a
+  NAV of $1M or more (data/eval/other_lp_profiles_review.csv, rewritten by each run).
+- Evaluation on 20 blind-labelled funds, raw output (eval/results/classification_eval_wsib.md):
+  strategy 19/20, vehicle type 19/19, region 18/20, evergreen 20/20. High confidence: 14/14
+  fully correct; medium: 3/6. No low-confidence fund was drawn.
+- The region vocabulary does not define Oceania. BGH Capital Fund II (Australia and New Zealand)
+  is labelled asia by hand, as is usual in private equity, and other by the model. It counts as
+  a disagreement; a definition would need a new prompt version.
+
 ## Mandates and filters
 - Regions: north_america, europe, asia, latin_america, global, other. "other" is for funds
   with no dedicated region (none today). The mandate parser never outputs "other": a new
