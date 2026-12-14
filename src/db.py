@@ -21,6 +21,7 @@ DROP TABLE IF EXISTS extraction_runs;
 DROP TABLE IF EXISTS fund_profiles;
 DROP TABLE IF EXISTS other_lp_positions;
 DROP TABLE IF EXISTS fund_matches;
+DROP TABLE IF EXISTS other_lp_funds;
 
 CREATE TABLE source_pages (
     source_file TEXT NOT NULL,
@@ -86,6 +87,29 @@ CREATE TABLE fund_matches (
     CHECK ((fund_key IS NULL) = (match_type IS NULL))
 );
 
+-- One row per fund of another LP and report: its other_lp_positions rows added up
+-- (src/other_lp.py). fund_key is the OPERF one when OPERF holds the fund too.
+CREATE TABLE other_lp_funds (
+    lp TEXT NOT NULL,
+    as_of TEXT NOT NULL,
+    fund_key TEXT NOT NULL,
+    fund_name TEXT NOT NULL,
+    section TEXT,
+    vintage INTEGER,
+    vintage_source TEXT CHECK (vintage_source IN ('operf', 'first_investment')),
+    held_by_operf INTEGER NOT NULL,
+    parallel INTEGER NOT NULL,
+    commitment_musd REAL NOT NULL,
+    contributed_musd REAL NOT NULL,
+    distributed_musd REAL NOT NULL,
+    nav_musd REAL NOT NULL,
+    n_rows INTEGER NOT NULL,
+    source_file TEXT NOT NULL,
+    source_pages TEXT NOT NULL,
+    PRIMARY KEY (lp, as_of, fund_key),
+    CHECK ((vintage IS NULL) = (vintage_source IS NULL))
+);
+
 CREATE TABLE rejected_rows (
     source_file TEXT NOT NULL,
     page_number INTEGER NOT NULL,
@@ -93,13 +117,18 @@ CREATE TABLE rejected_rows (
     error TEXT NOT NULL
 );
 
+-- target_source: document of the target when it is not in source. note: shown with the figures.
 CREATE TABLE allocation (
-    as_of TEXT PRIMARY KEY,
+    lp TEXT NOT NULL,
+    as_of TEXT NOT NULL,
     actual_pct REAL NOT NULL,
     target_pct REAL NOT NULL,
     range_low_pct REAL NOT NULL,
     range_high_pct REAL NOT NULL,
-    source TEXT NOT NULL
+    source TEXT NOT NULL,
+    target_source TEXT,
+    note TEXT,
+    PRIMARY KEY (lp, as_of)
 );
 
 CREATE TABLE extraction_runs (
@@ -214,12 +243,18 @@ def insert_rejected_row(
 
 
 def insert_allocation(conn: sqlite3.Connection, row: dict) -> None:
-    """Insert one allocation row (keys match the allocation columns)."""
+    """Insert one allocation row (keys match the allocation columns); OPERF if no lp."""
     conn.execute(
-        "INSERT INTO allocation VALUES "
-        "(:as_of, :actual_pct, :target_pct, :range_low_pct, :range_high_pct, :source)",
-        row,
+        "INSERT INTO allocation VALUES (:lp, :as_of, :actual_pct, :target_pct, :range_low_pct, "
+        ":range_high_pct, :source, :target_source, :note)",
+        {"lp": "OPERF", "target_source": None, "note": None, **row},
     )
+
+
+def insert_other_lp_fund(conn: sqlite3.Connection, row: dict) -> None:
+    columns = ", ".join(row)
+    placeholders = ", ".join(f":{name}" for name in row)
+    conn.execute(f"INSERT INTO other_lp_funds ({columns}) VALUES ({placeholders})", row)
 
 
 def insert_extraction_run(
@@ -262,7 +297,7 @@ def report_dates(conn: sqlite3.Connection) -> list[date]:
 def read_scoring_inputs(
     conn: sqlite3.Connection, as_of: date
 ) -> tuple[list[dict], dict[str, FundProfile], list[dict]]:
-    """Positions of the report at as_of, fund profiles by fund_key, allocation rows."""
+    """OPERF: positions of the report at as_of, fund profiles by fund_key, allocation rows."""
     conn.row_factory = sqlite3.Row
     positions = [
         {**dict(r), "sold_secondary": bool(r["sold_secondary"])}
@@ -279,10 +314,34 @@ def read_scoring_inputs(
     allocation = [
         {**dict(r), "as_of": date.fromisoformat(r["as_of"])}
         for r in conn.execute(
-            "SELECT as_of, actual_pct, target_pct, range_high_pct FROM allocation"
+            "SELECT as_of, actual_pct, target_pct, range_high_pct FROM allocation "
+            "WHERE lp = 'OPERF'"
         )
     ]
     return positions, profiles, allocation
+
+
+def latest_lp_reports(conn: sqlite3.Connection, as_of: date) -> dict[str, date | None]:
+    """{other LP: date of its latest report on or before as_of}; None if all are later."""
+    rows = conn.execute(
+        "SELECT lp, MAX(CASE WHEN as_of <= ? THEN as_of END) FROM other_lp_positions "
+        "GROUP BY lp ORDER BY lp",
+        (as_of.isoformat(),),
+    ).fetchall()
+    return {lp: date.fromisoformat(report) if report else None for lp, report in rows}
+
+
+def read_other_lp_funds(conn: sqlite3.Connection, as_of: date) -> list[dict]:
+    """Funds of the other LPs, each LP from its latest report on or before as_of."""
+    conn.row_factory = sqlite3.Row
+    funds = []
+    for lp, report in latest_lp_reports(conn, as_of).items():
+        rows = conn.execute(
+            "SELECT * FROM other_lp_funds WHERE lp = ? AND as_of = ? ORDER BY fund_key",
+            (lp, report.isoformat() if report else None),
+        )
+        funds += [{**dict(r), "source_pages": json.loads(r["source_pages"])} for r in rows]
+    return funds
 
 
 def read_other_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
@@ -295,18 +354,14 @@ def read_other_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
     """
     conn.row_factory = sqlite3.Row
     holdings = []
-    for (lp,) in conn.execute("SELECT DISTINCT lp FROM other_lp_positions ORDER BY lp").fetchall():
-        report = conn.execute(
-            "SELECT MAX(as_of) FROM other_lp_positions WHERE lp = ? AND as_of <= ?",
-            (lp, as_of.isoformat()),
-        ).fetchone()[0]
+    for lp, report in latest_lp_reports(conn, as_of).items():
         rows = conn.execute(
             "SELECT o.fund_name, o.nav_musd, o.source_file, o.source_page, "
             "m.fund_key, m.match_type, m.method "
             "FROM other_lp_positions o "
             "LEFT JOIN fund_matches m ON m.lp = o.lp AND m.fund_name = o.fund_name "
             "WHERE o.lp = ? AND o.as_of = ? ORDER BY o.id",
-            (lp, report),
+            (lp, report.isoformat() if report else None),
         ).fetchall()
         funds: dict[str, dict] = {}
         for r in rows:
@@ -320,7 +375,7 @@ def read_other_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
                 {k: r[k] for k in ("fund_name", "source_file", "source_page")})
         holdings.append({
             "lp": lp,
-            "as_of": date.fromisoformat(report) if report else None,
+            "as_of": report,
             "unmatched": sum(r["method"] is None for r in rows),
             "funds": {k: f for k, f in funds.items() if f["nav_musd"] > 0},
         })

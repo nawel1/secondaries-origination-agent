@@ -14,7 +14,7 @@ PDF -> extraction -> checks -> data/portfolio.db -> classification (+ correction
 -> rule-based score -> agent -> Streamlit UI with human validation.
 One extraction function per source, both returning Position records: Claude for OPERF
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
-OPERF rows go to the positions table, the only one ranked; WSIB rows to other_lp_positions.
+OPERF rows go to the positions table, the only one ranked; WSIB rows to other_lp_positions, then added up by fund in other_lp_funds (src/other_lp.py).
 fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,
 then identical names in code, then Claude among the candidates the code proposes.
 The code parses the mandate, ranks every candidate (score_positions) and passes the
@@ -36,8 +36,8 @@ classify_v2), match_v1, mandate_v4, agent_v4.
 - Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv
   and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv. The agent's
   tools open portfolio.db read-only.
-- Adding an OPERF quarter: put the PDF in data/raw/operf/, add its row to
-  config/allocation.csv, then build_db, classify_funds, build_db. Adding a WSIB report: put the
+- Adding an OPERF quarter: put the PDF in data/raw/operf/, add its OPERF and WSIB rows to
+  config/allocation.csv (target in force at that date), then build_db, classify_funds, build_db. Adding a WSIB report: put the
   PDF in data/raw/wsib/, add it to WSIB_PATHS in scripts/build_db.py, then build_db. In both
   cases, if build_db warns about funds to match: match_funds, build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.

@@ -90,3 +90,24 @@ blind result. If the code or the prompt changes afterwards, it is no longer blin
 Manual decisions (`lp,fund_name,fund_key,match_type,note`; fund_key is `none` when OPERF does
 not hold the fund). They always win over the code and Claude. `build_db` applies them.
 `fund_matches_review.csv` (not in git) is rewritten by `scripts/match_funds.py`: do not edit it.
+
+## classification_labels_wsib.csv
+
+Blind labels for `python -m eval.classification_eval --wsib`, written by
+`python -m eval.make_classification_sheet --wsib` before classify_v4 was run on any fund.
+20 funds drawn at random (seed 0) among those only WSIB holds with a NAV of $1M or more.
+Left out: the funds whose series is named in classify_v4 and those it was written for
+(IN_PROMPT in the script).
+
+Same rules as classification_labels.csv, plus is_evergreen:
+
+- strategy: buyout, growth, venture, credit, other.
+- vehicle_type: direct, fund_of_funds, secondaries, co_investment.
+- region: north_america, europe, asia, latin_america, global, other.
+- is_evergreen: yes or no.
+- "?" for one field that cannot be decided: it is left out for that fund only.
+  unsure = yes leaves out the whole row.
+- Label from public sources, before seeing any classify_v4 output.
+- vintage is the year of WSIB's first investment: the true vintage can be a year earlier.
+- The sheet does not show the WSIB section: Claude receives it as a hint, and the labels should
+  not depend on it.

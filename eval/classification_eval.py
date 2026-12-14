@@ -1,7 +1,8 @@
 """Compare hand labels with the raw model classification (classify cache, not the
 corrected profiles).
 
-Run from the project root: python -m eval.classification_eval [--labels PATH]
+Run from the project root: python -m eval.classification_eval [--labels PATH | --wsib]
+--wsib: the funds only WSIB holds, against the raw classify_v4 output, with is_evergreen.
 """
 
 import argparse
@@ -10,18 +11,22 @@ import json
 from pathlib import Path
 from typing import get_args
 
-from src.classify import CACHE_PATH
+from src.classify import CACHE_PATH, OTHER_LP_CACHE_PATH
 from src.schemas import Region, Strategy, VehicleType
 
 LABELS_PATH = Path("data/eval/classification_labels.csv")
 CORRECTIONS_PATH = Path("data/eval/fund_profiles_corrections.csv")
 OUT_PATH = Path("eval/results/classification_eval.md")
+WSIB_LABELS_PATH = Path("data/eval/classification_labels_wsib.csv")
+WSIB_OUT_PATH = Path("eval/results/classification_eval_wsib.md")
 VOCAB = {
     "strategy": set(get_args(Strategy)),
     "vehicle_type": set(get_args(VehicleType)),
     "region": set(get_args(Region)),
+    "is_evergreen": {"yes", "no"},
 }
-FIELDS = list(VOCAB)
+FIELDS = ["strategy", "vehicle_type", "region"]
+WSIB_FIELDS = [*FIELDS, "is_evergreen"]
 CONFIDENCES = ["high", "medium", "low"]
 UNKNOWN = "?"  # label for one field the labeller could not decide
 
@@ -32,24 +37,25 @@ def read_csv(path: Path) -> list[dict]:
 
 
 def load_cache(path: Path) -> dict[str, dict]:
-    """Raw model profiles by fund_key."""
+    """Raw model profiles by fund_key, with is_evergreen written as in the labels."""
     profiles = json.loads(path.read_text(encoding="utf-8"))["profiles"]
-    return {p["fund_key"]: p for p in profiles}
+    return {p["fund_key"]: {**p, "is_evergreen": "yes" if p["is_evergreen"] else "no"}
+            for p in profiles}
 
 
 def is_unsure(row: dict) -> bool:
     return row["unsure"].lower() == "yes"
 
 
-def validate_labels(rows: list[dict]) -> None:
+def validate_labels(rows: list[dict], fields: list[str] = FIELDS) -> None:
     """Raise ValueError listing every row with an invalid or missing label."""
     errors = []
     for line, row in enumerate(rows, 2):  # line 1 is the header
         problems = []
         if row["unsure"].lower() not in ("", "yes", "no"):
             problems.append(f"unsure={row['unsure']!r} (expected yes, no or empty)")
-        for field, allowed in VOCAB.items():
-            value = row[field]
+        for field in fields:
+            value, allowed = row[field], VOCAB[field]
             if not value:
                 if not is_unsure(row):
                     problems.append(f"{field} is empty")
@@ -67,7 +73,7 @@ def blind_violations(rows: list[dict], corrections: list[dict]) -> list[str]:
     return [r["fund_key"] for r in rows if r["fund_key"] in corrected]
 
 
-def evaluate(rows: list[dict], profiles: dict[str, dict]) -> dict:
+def evaluate(rows: list[dict], profiles: dict[str, dict], fields: list[str] = FIELDS) -> dict:
     """Accuracy of the model against the labels.
 
     Unsure rows are left out; a field labelled "?" is left out for that fund only and
@@ -79,18 +85,18 @@ def evaluate(rows: list[dict], profiles: dict[str, dict]) -> dict:
     labelled = [r for r in rows if not is_unsure(r)]
     unsure = [r for r in rows if is_unsure(r)]
 
-    correct = {f: 0 for f in FIELDS}
-    known = {f: 0 for f in FIELDS}
-    unknown = {f: 0 for f in FIELDS}
+    correct = {f: 0 for f in fields}
+    known = {f: 0 for f in fields}
+    unknown = {f: 0 for f in fields}
     by_conf = {c: {"funds": 0, "funds_correct": 0, "fields_correct": 0, "fields_known": 0}
                for c in CONFIDENCES}
     disagreements = []
     for row in labelled:
         model = profiles[row["fund_key"]]
-        fields = [f for f in FIELDS if row[f] != UNKNOWN]
-        wrong = [f for f in fields if model[f] != row[f]]
-        for f in FIELDS:
-            if f in fields:
+        decided = [f for f in fields if row[f] != UNKNOWN]
+        wrong = [f for f in decided if model[f] != row[f]]
+        for f in fields:
+            if f in decided:
                 known[f] += 1
                 correct[f] += f not in wrong
             else:
@@ -102,8 +108,8 @@ def evaluate(rows: list[dict], profiles: dict[str, dict]) -> dict:
         stats = by_conf[model["confidence"]]
         stats["funds"] += 1
         stats["funds_correct"] += not wrong
-        stats["fields_correct"] += len(fields) - len(wrong)
-        stats["fields_known"] += len(fields)
+        stats["fields_correct"] += len(decided) - len(wrong)
+        stats["fields_known"] += len(decided)
 
     return {
         "n_labelled": len(labelled),
@@ -114,7 +120,7 @@ def evaluate(rows: list[dict], profiles: dict[str, dict]) -> dict:
         "disagreements": disagreements,
         "unsure": [
             {"fund_key": r["fund_key"], "fund_name": r["fund_name"], "note": r["note"],
-             "model": {f: profiles[r["fund_key"]][f] for f in FIELDS}}
+             "model": {f: profiles[r["fund_key"]][f] for f in fields}}
             for r in unsure
         ],
     }
@@ -124,10 +130,11 @@ def _ratio(k: int, n: int) -> str:
     return f"{k}/{n} ({100 * k / n:.0f}%)" if n else "n/a"
 
 
-def render_markdown(result: dict, violations: list[str], cache_path: Path) -> str:
+def render_markdown(result: dict, violations: list[str], cache_path: Path,
+                    title: str = "Fund classification evaluation") -> str:
     n = result["n_labelled"]
     lines = [
-        "# Fund classification evaluation",
+        f"# {title}",
         "",
         f"Hand labels vs raw model output ({cache_path.name}), before any manual correction.",
         "",
@@ -145,7 +152,7 @@ def render_markdown(result: dict, violations: list[str], cache_path: Path) -> st
               f"A field labelled '{UNKNOWN}' is excluded for that fund and counted as unknown.",
               "", "| Field | Correct | Unknown ('?') |", "|---|---|---|"]
     lines += [f"| {f} | {_ratio(result['field_correct'][f], result['field_known'][f])} | "
-              f"{result['field_unknown'][f]} |" for f in FIELDS]
+              f"{result['field_unknown'][f]} |" for f in result["field_correct"]]
 
     lines += ["", "## Accuracy by model confidence", "",
               "Fully correct: every field with a known label matches.", "",
@@ -173,16 +180,22 @@ def render_markdown(result: dict, violations: list[str], cache_path: Path) -> st
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--labels", type=Path, default=LABELS_PATH)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--labels", type=Path, default=LABELS_PATH)
+    group.add_argument("--wsib", action="store_true")
     args = parser.parse_args()
 
-    rows = read_csv(args.labels)
-    validate_labels(rows)
-    result = evaluate(rows, load_cache(CACHE_PATH))
+    labels_path, cache_path, out_path, fields, title = (
+        (WSIB_LABELS_PATH, OTHER_LP_CACHE_PATH, WSIB_OUT_PATH, WSIB_FIELDS,
+         "Fund classification evaluation: funds only WSIB holds") if args.wsib else
+        (args.labels, CACHE_PATH, OUT_PATH, FIELDS, "Fund classification evaluation"))
+    rows = read_csv(labels_path)
+    validate_labels(rows, fields)
+    result = evaluate(rows, load_cache(cache_path), fields)
     report = render_markdown(result, blind_violations(rows, read_csv(CORRECTIONS_PATH)),
-                             CACHE_PATH)
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(report, encoding="utf-8")
+                             cache_path, title)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(report, encoding="utf-8")
     print(report)
 
 

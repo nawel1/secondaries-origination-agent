@@ -45,13 +45,41 @@ def test_aliases_target_missing_from_positions_raises(tmp_path):
 
 def _allocation(tmp_path) -> Path:
     path = tmp_path / "allocation.csv"
-    path.write_text("as_of,actual_pct\n2026-03-31,23.0\n2026-06-30,23.1\n", encoding="utf-8")
+    path.write_text("lp,as_of,actual_pct\nOPERF,2026-03-31,23.0\nOPERF,2026-06-30,23.1\n"
+                    "WSIB,2026-03-31,27.0\n", encoding="utf-8")
     return path
 
 
 def test_allocation_row_for_every_report_passes(tmp_path):
     pdfs = [Path("operf_pe_2026Q1.pdf"), Path("operf_pe_2026Q2.pdf")]
-    check_allocation_dates(pdfs, _allocation(tmp_path))
+    check_allocation_dates(pdfs, [], _allocation(tmp_path))
+
+
+def test_wsib_needs_an_allocation_row_for_every_run_date_that_ranks_it(tmp_path):
+    path = _allocation(tmp_path)
+    q1, q2 = Path("operf_pe_2026Q1.pdf"), Path("operf_pe_2026Q2.pdf")
+    check_allocation_dates([q1], [Path("wsib_2026Q1.pdf")], path)
+    # A run at Q2 ranks WSIB from its Q1 report, with the target in force at Q2.
+    with pytest.raises(ValueError, match=r"WSIB 2026-06-30 \(operf_pe_2026Q2.pdf\)"):
+        check_allocation_dates([q1, q2], [Path("wsib_2026Q1.pdf")], path)
+    with pytest.raises(ValueError, match=r"WSIB 2026-06-30 \(wsib_2026Q2.pdf\)"):
+        check_allocation_dates([q1, q2], [Path("wsib_2026Q2.pdf")], path)
+
+
+def test_allocation_config_gives_the_target_in_force_and_its_sources():
+    conn = sqlite3.connect(":memory:")
+    create_schema(conn)
+    build_db.load_allocation(conn, build_db.ALLOCATION_PATH)
+    conn.row_factory = sqlite3.Row
+    wsib = conn.execute(
+        "SELECT * FROM allocation WHERE lp = 'WSIB' AND as_of = '2026-06-30'").fetchone()
+    assert (wsib["actual_pct"], wsib["target_pct"]) == (26.9, 27.0)
+    assert (wsib["range_low_pct"], wsib["range_high_pct"]) == (22.0, 32.0)
+    assert wsib["source"].endswith("qr063026.pdf")
+    assert wsib["target_source"].endswith("2_10_050.pdf")
+    assert "23.0% by 2029" in wsib["note"]
+    operf = conn.execute("SELECT * FROM allocation WHERE lp = 'OPERF'").fetchall()
+    assert all(r["note"] is None and r["target_source"] is None for r in operf)
 
 
 def test_report_without_allocation_stops_the_build_before_anything_changes(tmp_path, monkeypatch):
@@ -63,9 +91,10 @@ def test_report_without_allocation_stops_the_build_before_anything_changes(tmp_p
     db.write_bytes(b"existing database")
     monkeypatch.setattr(build_db, "RAW_DIR", raw)
     monkeypatch.setattr(build_db, "DB_PATH", db)
+    monkeypatch.setattr(build_db, "WSIB_PATHS", [])
     monkeypatch.setattr(build_db, "ALLOCATION_PATH", _allocation(tmp_path))
     monkeypatch.setattr(build_db, "make_client", lambda: pytest.fail("API client requested"))
 
-    with pytest.raises(ValueError, match=r"no allocation row for 2026-09-30 \(operf_pe_2026Q3.pdf\)"):
+    with pytest.raises(ValueError, match=r"no allocation row for OPERF 2026-09-30 \(operf_pe_2026Q3.pdf\)"):
         build_db.main()
     assert db.read_bytes() == b"existing database"

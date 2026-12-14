@@ -123,8 +123,8 @@
 - Washington State Investment Board, "Private Equity Portfolio - Overview by Strategy", prepared
   by Hamilton Lane. Files: data/raw/wsib/wsib_YYYYQn.pdf. Only Q2 2026 is loaded
   (WSIB_PATHS in scripts/build_db.py); Q2 2024, Q2 2025 and Q4 2025 were only read as a test.
-- WSIB is used to show which OPERF funds it also holds. It is never ranked: its rows are in
-  other_lp_positions, not in positions.
+- WSIB rows are in other_lp_positions, never in positions (OPERF). They show which OPERF funds
+  WSIB also holds; ranking WSIB's own positions is being added (not used by the score yet).
 - Seven pages: page 1 is text, pages 2 to 7 are one table ("Performance Summary By Strategy").
 - Columns: Investment Name, Initial Investment Date, Capital Committed, Paid-in Capital (A),
   Unfunded Commitment, Current Market Value (B), Capital Distributed (C), Total Value (B+C),
@@ -183,6 +183,17 @@ Same investment date and commitment before and after:
   WSIB's three HIPEP rows are funds V and VI, and OPERF holds only PEP I to III. If a HIPEP
   fund held by both appears, add it to data/eval/fund_matches_corrections.csv.
 
+### WSIB funds to rank (table other_lp_funds, src/other_lp.py)
+- One row per LP, report and fund: second commitments and secondary purchases are added up.
+  Q2 2026: 481 rows -> 471 funds, 148 also held by OPERF and 323 not; 223 have a NAV of $1M or more.
+- A fund OPERF holds takes OPERF's key and vintage. The others get a key starting with "wsib:" and
+  the year of WSIB's first investment as vintage (vintage_source = first_investment): it can be a
+  year late, so the age a year too low. For the 149 matched rows with a date, it is OPERF's
+  vintage for 100 and one year later for 44.
+- The date of a secondary purchase is never used as vintage. Seven undated funds have no vintage;
+  nothing is invested yet and their NAV is zero.
+- A run uses the latest WSIB report dated on or before it.
+
 ### "Also held by" in the app and the export
 - Information only: the score, the ranking and the agent do not use it.
 - Holdings are looked up when a run is displayed, not saved with it: an old run shows the
@@ -235,7 +246,8 @@ Same investment date and commitment before and after:
  
 ## OPERF monthly allocation reports
 - Not stored in the repository. One row per quarter end is copied by hand into
-  config/allocation.csv, with the source URL on each row.
+  config/allocation.csv, with the source URL on each row
+  (lp = OPERF).
 - Units: thousands of USD for market values, percent for weights.
 - Private equity policy:
   - until September 2021: target 17.5%, range 13.5% to 21.5%;
@@ -248,6 +260,23 @@ Same investment date and commitment before and after:
   then declined to 23.1% in June 2026.
 - build_db stops if a report date has no row in config/allocation.csv, instead of
   silently using the previous quarter.
+
+## WSIB allocation
+- One row per quarter end in config/allocation.csv (lp = WSIB), copied by hand like OPERF's.
+- Actual: "CTF - Allocation & Historical", p.4 of the quarterly report,
+  https://www.sib.wa.gov/docs/reports/quarterly/qrMMDDYY.pdf. 26.9% at June 30, 2026. Page 2
+  shows 24.6%, but for all retirement funds together, not the CTF that the policy covers.
+- Target and range: Board policy 2.10.050, p.2 (target_source), adopted and effective
+  December 18, 2025. The URL has no date: a revision may replace the document.
+  - Long-term target 23%, range 18% to 28%.
+  - Year-end targets, with a range of 5 points each side: 27.0% (2026), 26.0% (2027), 24.5%
+    (2028), 23.0% (2029). "For asset allocation monitoring purposes" the first applies from
+    adoption, each later one from the start of its year.
+- The row holds the target in force at its date: 27.0%, range 22% to 32%. The fall to 23% is in
+  the note column, for display only, never in the score. The quarterly report's own chart
+  still shows the long-term range (18% to 28%).
+- The target changes every January, so build_db also requires a WSIB row for every OPERF report
+  later than the first WSIB report, even if no newer WSIB report is loaded.
  
 ## Fund classification
 - Each fund (fund_key from the `fund_latest` view) is classified once from its name and

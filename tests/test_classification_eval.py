@@ -6,6 +6,7 @@ from datetime import date
 import pytest
 
 from eval.classification_eval import (
+    WSIB_FIELDS,
     blind_violations,
     evaluate,
     load_cache,
@@ -13,8 +14,16 @@ from eval.classification_eval import (
     render_markdown,
     validate_labels,
 )
-from eval.make_classification_sheet import COLUMNS, latest_navs, sheet_rows, write_sheet
-from src.db import create_schema, insert_position
+from eval.make_classification_sheet import (
+    COLUMNS,
+    WSIB_COLUMNS,
+    WSIB_N,
+    latest_navs,
+    pick_wsib,
+    sheet_rows,
+    write_sheet,
+)
+from src.db import create_schema, insert_other_lp_fund, insert_position
 from tests.helpers import make_position
 
 FUNDS = [
@@ -185,3 +194,53 @@ def test_question_mark_is_valid_but_other_symbols_are_not():
     validate_labels([_label("usv 2016", "?", "?", "?")])
     with pytest.raises(ValueError, match="strategy='??'"):
         validate_labels([_label("usv 2016", "??", "direct", "asia")])
+
+
+# Funds only WSIB holds
+
+
+def _wsib_db(names_navs_operf: list[tuple[str, float, int]]) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    create_schema(conn)
+    for name, nav, held_by_operf in names_navs_operf:
+        insert_other_lp_fund(conn, {
+            "lp": "WSIB", "as_of": "2026-06-30", "fund_key": f"wsib: {name.lower()}",
+            "fund_name": name, "section": "Growth Equity", "vintage": 2015,
+            "vintage_source": "first_investment", "held_by_operf": held_by_operf, "parallel": 0,
+            "commitment_musd": 1.0, "contributed_musd": 1.0, "distributed_musd": 0.0,
+            "nav_musd": nav, "n_rows": 1, "source_file": "wsib.pdf", "source_pages": "[2]"})
+    return conn
+
+
+def test_wsib_sheet_is_blank_seeded_and_only_draws_eligible_funds():
+    eligible = [(f"Fund {i:02}", 1.0 + i, 0) for i in range(WSIB_N + 5)]
+    rows = pick_wsib(_wsib_db([
+        *eligible, ("Held By Operf", 50.0, 1), ("Too Small", 0.9, 0),
+        ("Advent International GPE VIII-B, L.P.", 50.0, 0),  # answered in the prompt
+        ("Evergreen Park Investment Fund, L.P.", 50.0, 0),
+    ]))
+    assert len(rows) == WSIB_N
+    assert {r["fund_name"] for r in rows} < {name for name, _, _ in eligible}
+    assert rows == pick_wsib(_wsib_db(eligible))  # same seed, same funds
+    for row in rows:
+        assert list(row) == WSIB_COLUMNS  # no section: Claude gets it, the labeller does not
+        assert all(row[c] == "" for c in [*WSIB_FIELDS, "unsure", "note"])
+
+
+def test_wsib_mode_also_checks_evergreen(cache_path):
+    rows = [
+        {**_label("kkr asian fund ii", "buyout", "direct", "asia"), "is_evergreen": "no"},
+        {**_label("usv 2016", "growth", "direct", "north_america"), "is_evergreen": "yes"},
+        {**_label("mystery fund", "other", "direct", "global"), "is_evergreen": "?"},
+    ]
+    validate_labels(rows, WSIB_FIELDS)
+    result = evaluate(rows, load_cache(cache_path), WSIB_FIELDS)
+    assert (result["field_correct"]["is_evergreen"], result["field_known"]["is_evergreen"]) == (1, 2)
+    [d] = result["disagreements"]
+    assert (d["fund_key"], d["field"], d["label"], d["model"]) == (
+        "usv 2016", "is_evergreen", "yes", "no")
+    assert "| is_evergreen | 1/2 (50%) | 1 |" in render_markdown(result, [], cache_path)
+
+    with pytest.raises(ValueError, match="is_evergreen='false'"):
+        validate_labels([{**rows[0], "is_evergreen": "false"}], WSIB_FIELDS)

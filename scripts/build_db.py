@@ -18,6 +18,7 @@ from src.db import (
     insert_extraction_run,
     insert_fund_match,
     insert_fund_profile,
+    insert_other_lp_fund,
     insert_other_lp_position,
     insert_position,
     insert_rejected_row,
@@ -34,6 +35,7 @@ from src.extract import (
 from src.ingest import read_pages
 from src.matching import CACHE_PATH as MATCHES_CACHE_PATH
 from src.matching import decide_matches, read_cache
+from src.other_lp import group_funds
 from src.profiles import apply_corrections, corrected_fields
 from src.schemas import FundProfile, Position, ReportPage
 from src.wsib import WSIB_ROW_RE, extract_wsib
@@ -155,21 +157,30 @@ def read_wsib(pdf_path: Path) -> tuple[list[ReportPage], list[Position]]:
     return pages, positions
 
 
-def check_allocation_dates(pdf_paths: list[Path], csv_path: Path) -> None:
-    """Raise ValueError if a report has no allocation row: the score would silently use an
-    older one."""
+def check_allocation_dates(pdf_paths: list[Path], wsib_paths: list[Path], csv_path: Path) -> None:
+    """Raise ValueError if an allocation row is missing: the score would silently use an
+    older one.
+
+    WSIB needs a row for its own reports and for every later OPERF report, which can rank WSIB
+    from an older report: its target changes every year.
+    """
     with csv_path.open(encoding="utf-8", newline="") as f:
-        dates = {row["as_of"].strip() for row in csv.DictReader(f)}
-    missing = [p.name for p in pdf_paths if expected_as_of(p.name).isoformat() not in dates]
+        known = {(row["lp"].strip(), row["as_of"].strip()) for row in csv.DictReader(f)}
+    needed = [("OPERF", p) for p in pdf_paths] + [("WSIB", p) for p in wsib_paths]
+    if wsib_paths:
+        first = min(expected_as_of(p.name) for p in wsib_paths)
+        needed += [("WSIB", p) for p in pdf_paths if expected_as_of(p.name) > first]
+    missing = [(lp, p.name) for lp, p in needed
+               if (lp, expected_as_of(p.name).isoformat()) not in known]
     if missing:
-        rows = ", ".join(f"{expected_as_of(name)} ({name})" for name in missing)
+        rows = ", ".join(f"{lp} {expected_as_of(name)} ({name})" for lp, name in missing)
         raise ValueError(f"{csv_path}: no allocation row for {rows}. Add it, then run build_db.")
 
 
 def load_allocation(conn: sqlite3.Connection, csv_path: Path) -> None:
     with csv_path.open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            insert_allocation(conn, {k.strip(): v.strip() for k, v in row.items()})
+            insert_allocation(conn, {k.strip(): v.strip() or None for k, v in row.items()})
 
 
 def apply_fund_aliases(conn: sqlite3.Connection, csv_path: Path) -> None:
@@ -222,10 +233,32 @@ def load_fund_matches(
         print(f"  WARNING {len(pending)} funds to match: run scripts.match_funds, then build_db")
 
 
+def load_other_lp_funds(conn: sqlite3.Connection) -> None:
+    """Group the positions of the other LPs by fund. Needs fund_matches; a fund still to be
+    matched is left out."""
+    conn.row_factory = sqlite3.Row
+    vintages = {r["fund_key"]: r["vintage"]
+                for r in conn.execute("SELECT fund_key, vintage FROM fund_latest")}
+    reports = conn.execute("SELECT DISTINCT lp, as_of FROM other_lp_positions").fetchall()
+    for lp, as_of in reports:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT o.*, m.fund_key, m.match_type FROM other_lp_positions o "
+            "JOIN fund_matches m ON m.lp = o.lp AND m.fund_name = o.fund_name "
+            "WHERE o.lp = ? AND o.as_of = ? ORDER BY o.id", (lp, as_of))]
+        funds = group_funds(rows, vintages)
+        for fund in funds:
+            insert_other_lp_fund(conn, fund)
+        print(f"other_lp_funds: {lp} {as_of}, {len(rows)} rows -> {len(funds)} funds, "
+              f"{sum(f['held_by_operf'] for f in funds)} also held by OPERF")
+        undated = [f["fund_name"] for f in funds if f["vintage"] is None and f["nav_musd"] > 0]
+        if undated:
+            print(f"  WARNING no vintage, cannot be ranked: {', '.join(undated)}")
+
+
 def main() -> None:
     pdf_paths = sorted(RAW_DIR.glob("*.pdf"))
     # Before any API call or table drop:
-    check_allocation_dates(pdf_paths, ALLOCATION_PATH)
+    check_allocation_dates(pdf_paths, WSIB_PATHS, ALLOCATION_PATH)
     wsib_reports = [read_wsib(path) for path in WSIB_PATHS]
     conn = sqlite3.connect(DB_PATH)
     with conn:
@@ -242,6 +275,7 @@ def main() -> None:
         apply_fund_aliases(conn, ALIASES_PATH)
         load_fund_profiles(conn, PROFILES_CACHE_PATH, CORRECTIONS_PATH)
         load_fund_matches(conn, MATCHES_CACHE_PATH, MATCH_CORRECTIONS_PATH)
+        load_other_lp_funds(conn)
         load_allocation(conn, ALLOCATION_PATH)
     conn.close()
     print(f"Database written to {DB_PATH}")

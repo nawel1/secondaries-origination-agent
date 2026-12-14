@@ -1,20 +1,32 @@
 """Write a blank labelling sheet for the classification evaluation.
 
 The sheet never contains the model's answer, so labels stay blind.
-Run from the project root: python -m eval.make_classification_sheet
+--wsib: 20 funds that only WSIB holds, drawn at random before classify_v4 is run.
+Run from the project root: python -m eval.make_classification_sheet [--wsib]
 """
 
+import argparse
 import csv
+import random
+import re
 import sqlite3
 from pathlib import Path
 
 from src.db import connect_readonly
+from src.scoring import MIN_NAV_MUSD
 
 DB_PATH = Path("data/portfolio.db")
 FUNDS_PATH = Path("data/eval/classification_eval_funds.csv")
 LABELS_PATH = Path("data/eval/classification_labels.csv")
 COLUMNS = ["fund_key", "fund_name", "vintage", "latest_nav_musd",
            "strategy", "vehicle_type", "region", "unsure", "note"]
+WSIB_LABELS_PATH = Path("data/eval/classification_labels_wsib.csv")
+WSIB_COLUMNS = [*COLUMNS[:-2], "is_evergreen", *COLUMNS[-2:]]
+WSIB_SEED, WSIB_N = 0, 20
+# classify_v4 was written with these funds in mind, or names their series and its answer.
+IN_PROMPT = re.compile(
+    r"^(Advent International GPE|Blackstone Capital Partners|TCV|USV|Union Square|Sofinnova"
+    r"|Crescent|GSO|EnCap|Pathway|Coller|KKR Asian Fund)\b|Evergreen")
 
 
 def latest_navs(conn: sqlite3.Connection, fund_keys: list[str]) -> dict[str, float | None]:
@@ -45,6 +57,21 @@ def sheet_rows(funds: list[dict], navs: dict[str, float | None]) -> list[dict]:
     ]
 
 
+def pick_wsib(conn: sqlite3.Connection) -> list[dict]:
+    """Blank rows for WSIB_N random funds of the latest WSIB report that OPERF does not hold.
+
+    The WSIB section is left out: Claude receives it, the labels must not depend on it.
+    """
+    pool = [dict(r) for r in conn.execute(
+        "SELECT fund_key, fund_name, vintage, nav_musd AS latest_nav_musd FROM other_lp_funds "
+        "WHERE lp = 'WSIB' AND held_by_operf = 0 AND nav_musd >= ? "
+        "AND as_of = (SELECT MAX(as_of) FROM other_lp_funds WHERE lp = 'WSIB') ORDER BY fund_key",
+        (MIN_NAV_MUSD,)) if not IN_PROMPT.search(r["fund_name"])]
+    picked = random.Random(WSIB_SEED).sample(pool, WSIB_N)
+    blank = dict.fromkeys(WSIB_COLUMNS, "")
+    return sorted(({**blank, **r} for r in picked), key=lambda r: r["fund_name"])
+
+
 def write_sheet(path: Path, rows: list[dict], columns: list[str] = COLUMNS) -> None:
     """Create the labels file; refuse to overwrite an existing one."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,6 +86,16 @@ def write_sheet(path: Path, rows: list[dict], columns: list[str] = COLUMNS) -> N
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--wsib", action="store_true")
+    args = parser.parse_args()
+    if args.wsib:
+        conn = connect_readonly(DB_PATH)
+        rows = pick_wsib(conn)
+        conn.close()
+        write_sheet(WSIB_LABELS_PATH, rows, WSIB_COLUMNS)
+        print(f"wrote {len(rows)} rows to {WSIB_LABELS_PATH}")
+        return
     with FUNDS_PATH.open(encoding="utf-8", newline="") as f:
         funds = list(csv.DictReader(f))
     conn = connect_readonly(DB_PATH)

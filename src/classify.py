@@ -11,6 +11,8 @@ PROMPT_PATH = Path("prompts/classify_v3.md")
 MODEL = "claude-sonnet-5-5"
 # Fixed file, whatever the prompt version: classified funds are kept, only new ones are sent.
 CACHE_PATH = Path("data/interim/fund_profiles__classify_v2__claude-sonnet-5-5.json")
+# Raw answers for the funds of other LPs that OPERF does not hold.
+OTHER_LP_CACHE_PATH = Path(f"data/interim/fund_profiles__classify_v4__{MODEL}.json")
 
 
 def line_key(line: str) -> str:
