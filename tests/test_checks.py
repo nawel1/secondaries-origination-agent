@@ -15,7 +15,7 @@ from src.ingest import read_pages
 from src.schemas import PrintedTotal, ReportPage
 from tests.helpers import make_position
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
+RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw" / "operf"
 
 
 def test_check_position_default_has_no_flags():

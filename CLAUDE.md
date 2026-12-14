@@ -36,9 +36,10 @@ classify_v2), match_v1, mandate_v4, agent_v4.
 - Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv
   and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv. The agent's
   tools open portfolio.db read-only.
-- Adding an OPERF quarter: add its row to config/allocation.csv, then build_db,
-  classify_funds, build_db. Adding a WSIB report: add it to WSIB_PATHS in scripts/build_db.py,
-  then build_db. In both cases, if build_db warns about funds to match: match_funds, build_db.
+- Adding an OPERF quarter: put the PDF in data/raw/operf/, add its row to
+  config/allocation.csv, then build_db, classify_funds, build_db. Adding a WSIB report: put the
+  PDF in data/raw/wsib/, add it to WSIB_PATHS in scripts/build_db.py, then build_db. In both
+  cases, if build_db warns about funds to match: match_funds, build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.
 - IRR is never used in the score. Use the computed TVPI, never the printed one.
 - The API key comes only from ANTHROPIC_API_KEY. No API calls in tests.

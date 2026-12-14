@@ -9,7 +9,7 @@
 - Publication lag: private equity NAVs come from the general partners' quarterly
   statements, so a report is published months after its date. In December 2026 the page
   had no Q3 2026 report yet.
-- Adding a quarter: put the PDF in data/raw/ as operf_pe_YYYYQn.pdf, add its row to
+- Adding a quarter: put the PDF in data/raw/operf/ as operf_pe_YYYYQn.pdf, add its row to
   config/allocation.csv, then run build_db (extracts the new report), classify_funds
   (new funds only, classify_v3), and build_db again.
 - Units: millions of USD. The "As of" date appears at the top of every page.
@@ -82,7 +82,7 @@
   387 (Q1 2021) to 454 (Q2 2026).
 - File naming: original file names were inconsistent across years (FOIA-..., OPERF-...,
   1Q23-..., underscores and hyphens). All quarterly PE reports were renamed to a single
-  format in data/raw/: operf_pe_YYYYQn.pdf.
+  format in data/raw/operf/: operf_pe_YYYYQn.pdf.
  
 ### Funds sold in the secondary market (asterisk)
 - 94 funds are marked with an asterisk in the Q2 2026 report. Sold funds stay in later

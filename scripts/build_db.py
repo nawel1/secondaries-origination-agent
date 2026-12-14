@@ -1,4 +1,5 @@
-"""Build data/portfolio.db from the OPERF reports in data/raw/ and the WSIB reports listed below.
+"""Build data/portfolio.db from the OPERF reports in data/raw/operf/ and the WSIB reports
+listed below.
 
 Run from the project root: python -m scripts.build_db
 """
@@ -37,7 +38,7 @@ from src.profiles import apply_corrections, corrected_fields
 from src.schemas import FundProfile, Position, ReportPage
 from src.wsib import WSIB_ROW_RE, extract_wsib
 
-RAW_DIR = Path("data/raw")
+RAW_DIR = Path("data/raw/operf")
 WSIB_PATHS = [Path("data/raw/wsib/wsib_2026Q2.pdf")]
 INTERIM_DIR = Path("data/interim")
 DB_PATH = Path("data/portfolio.db")

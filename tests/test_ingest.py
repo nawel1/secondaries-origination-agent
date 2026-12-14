@@ -3,7 +3,7 @@ from pathlib import Path
 
 from src.ingest import parse_as_of, read_pages
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
+RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw" / "operf"
 
 
 def test_parse_as_of_finds_date():
