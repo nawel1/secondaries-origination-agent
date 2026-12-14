@@ -13,6 +13,7 @@ import sqlite3
 from pathlib import Path
 
 from src.db import connect_readonly
+from src.matching import name_tokens
 from src.scoring import MIN_NAV_MUSD
 
 DB_PATH = Path("data/portfolio.db")
@@ -65,8 +66,9 @@ def pick_wsib(conn: sqlite3.Connection) -> list[dict]:
     pool = [dict(r) for r in conn.execute(
         "SELECT fund_key, fund_name, vintage, nav_musd AS latest_nav_musd FROM other_lp_funds "
         "WHERE lp = 'WSIB' AND held_by_operf = 0 AND nav_musd >= ? "
-        "AND as_of = (SELECT MAX(as_of) FROM other_lp_funds WHERE lp = 'WSIB') ORDER BY fund_key",
+        "AND as_of = (SELECT MAX(as_of) FROM other_lp_funds WHERE lp = 'WSIB')",
         (MIN_NAV_MUSD,)) if not IN_PROMPT.search(r["fund_name"])]
+    pool.sort(key=lambda r: " ".join(name_tokens(r["fund_name"])))  # the seed needs a fixed order
     picked = random.Random(WSIB_SEED).sample(pool, WSIB_N)
     blank = dict.fromkeys(WSIB_COLUMNS, "")
     return sorted(({**blank, **r} for r in picked), key=lambda r: r["fund_name"])

@@ -29,12 +29,17 @@ def _row(name: str, first: str | None, nav: float = 10.0, key: str | None = None
     }
 
 
-def test_key_ignores_row_labels_and_writing_style():
-    keys = {other_lp_key("WSIB", n) for n in (
-        "Bridgepoint Europe IV, L.P.", "Bridgepoint Europe IV, L.P. (Secondary Purchase)",
-        "Bridgepoint Europe 4")}
-    assert keys == {"wsib: bridgepoint europe 4"}
-    assert other_lp_key("WSIB", "Bridgepoint Europe V, L.P.") not in keys
+@pytest.mark.parametrize(("name", "key"), [
+    ("Bridgepoint Europe IV, L.P.", "wsib: bridgepoint europe iv"),
+    ("Bridgepoint Europe IV, L.P. (Secondary Purchase)", "wsib: bridgepoint europe iv"),
+    ("Francisco Partners, L.P. - WSIB Secondary", "wsib: francisco partners"),
+    ("KKR North America Fund XI, L.P. - Second Commitment", "wsib: kkr north america fund xi"),
+    ("First Reserve Fund VIII, L.P.", "wsib: first reserve fund viii"),  # a name, not a number
+    ("KKR Asian Fund IV SCSp", "wsib: kkr asian fund iv"),
+    ("HarbourVest Int'l PEP IV - Direct Fund L.P.", "wsib: harbourvest int'l pep iv - direct fund"),
+])
+def test_key_drops_row_labels_and_legal_suffixes_only(name, key):
+    assert other_lp_key("WSIB", name) == key
 
 
 def test_secondary_purchase_is_added_up_but_never_gives_the_vintage():

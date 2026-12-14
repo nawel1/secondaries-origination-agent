@@ -2,16 +2,18 @@
 
 import json
 
-from src.matching import SECOND_COMMITMENT_RE, is_secondary, name_tokens
+from src.managers import fund_key
+from src.matching import LEGAL_RE, SECOND_COMMITMENT_RE, SECONDARY_RE, is_secondary
 
 
 def other_lp_key(lp: str, fund_name: str) -> str:
     """Key of a fund OPERF does not hold. The LP prefix keeps it apart from the OPERF keys.
 
-    Row labels, legal suffixes and numeral styles are ignored: "X IV, L.P. (Secondary
-    Purchase)" and "X IV, L.P." give the same key.
+    Row labels and legal suffixes are ignored, numerals stay as printed: "X IV, L.P.
+    (Secondary Purchase)" and "X IV, L.P." both give "wsib: x iv".
     """
-    return f"{lp.lower()}: {' '.join(name_tokens(fund_name))}"
+    name = SECOND_COMMITMENT_RE.sub("", SECONDARY_RE.sub("", fund_key(fund_name)))
+    return f"{lp.lower()}: {LEGAL_RE.sub('', name).strip(' ,')}"
 
 
 def _vintage(rows: list[dict], operf_vintage: int | None) -> tuple[int | None, str | None]:

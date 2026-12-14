@@ -94,12 +94,12 @@ Advent International | Advent International GPE
 Coller Capital | Coller International Partners
 
 Funds to classify:
-wsib: advent international gpe 5 a | Advent International GPE V-A, L.P. | 2005 | Corporate Finance/Buyout - Large
-wsib: example growth partners 2 | Example Growth Partners II, L.P. | unknown | Growth Equity
+wsib: advent international gpe v-a | Advent International GPE V-A, L.P. | 2005 | Corporate Finance/Buyout - Large
+wsib: example growth partners ii | Example Growth Partners II, L.P. | unknown | Growth Equity
 Output:
-{"fund_key": "wsib: advent international gpe 5 a", "manager": "Advent International",
+{"fund_key": "wsib: advent international gpe v-a", "manager": "Advent International",
  "series": "Advent International GPE", "series_number": 5, "strategy": "buyout",
  "vehicle_type": "direct", "region": "global", "is_evergreen": false, "confidence": "high"}
-{"fund_key": "wsib: example growth partners 2", "manager": "Example Partners",
+{"fund_key": "wsib: example growth partners ii", "manager": "Example Partners",
  "series": "Example Growth Partners", "series_number": 2, "strategy": "growth",
  "vehicle_type": "direct", "region": "north_america", "is_evergreen": false, "confidence": "low"}

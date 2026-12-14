@@ -186,10 +186,20 @@ Same investment date and commitment before and after:
 ### WSIB funds to rank (table other_lp_funds, src/other_lp.py)
 - One row per LP, report and fund: second commitments and secondary purchases are added up.
   Q2 2026: 481 rows -> 471 funds, 148 also held by OPERF and 323 not; 223 have a NAV of $1M or more.
-- A fund OPERF holds takes OPERF's key and vintage. The others get a key starting with "wsib:" and
-  the year of WSIB's first investment as vintage (vintage_source = first_investment): it can be a
-  year late, so the age a year too low. For the 149 matched rows with a date, it is OPERF's
-  vintage for 100 and one year later for 44.
+- Keys:
+  - A fund OPERF also holds takes OPERF's fund_key, so both LPs share one profile.
+  - A fund only WSIB holds gets "wsib: " plus its printed name in lower case, without row labels
+    ("Secondary Purchase", "Second Commitment") and legal suffixes ("L.P."). Numerals stay as
+    printed, as in OPERF keys: "wsib: affinity asia pacific fund iv".
+  - Why the prefix: a WSIB fund can have the same name as an OPERF fund and still be judged a
+    different one. Without it, the two would silently share a profile. No such case in Q2 2026.
+  - The separator is ":" because it never appears in fund names, unlike " - "
+    ("PEP III - Partnership").
+  - If WSIB renames a fund or changes its numeral style, its key changes and it is classified
+    again.
+- Vintage: a fund OPERF holds takes OPERF's. The others get the year of WSIB's first investment
+  (vintage_source = first_investment): it can be a year late, so the age a year too low. For
+  the 149 matched rows with a date, it is OPERF's vintage for 100 and one year later for 44.
 - The date of a secondary purchase is never used as vintage. Seven undated funds have no vintage;
   nothing is invested yet and their NAV is zero.
 - A run uses the latest WSIB report dated on or before it.
