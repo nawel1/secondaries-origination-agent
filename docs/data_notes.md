@@ -394,8 +394,41 @@ Same investment date and commitment before and after:
   The OPERF reports give no geographic breakdown per fund. With look-through data
   (portfolio holdings or a commercial database), mandates could set exposure limits as
   a share of NAV instead.
-- Not in the data: manager names as a filter, sectors, and the secondary discount (a
-  negotiated price, absent from LP reports). They are reported as not applied.
+- Not in the data: sectors, and the secondary discount (a negotiated price, absent from LP
+  reports). They are reported as not applied.
+- Managers (include_managers, exclude_managers, from prompt mandate_v5). The model copies the
+  buyer's words; the code matches them to a stored manager (src/manager_filter.py):
+  1. the same name once normalized (accents, case, "The", legal suffixes, "and" or "&");
+  2. config/manager_aliases.csv: the manager it means, none, or several;
+  3. the same leading words: the stored name starts with the buyer's words ("Warburg"), or only
+     generic words differ ("Rhône Partners" for Rhône Capital).
+  - Applied only when it gives one manager. Several: ambiguous, not applied when asked for, all
+    excluded when ruled out. None: reported as not applied. If no manager asked for is matched,
+    the run stops: it never falls back to the other managers.
+  - Checked on the 199 stored names: each one matches itself only, and so do all their shortened
+    forms but "General", "New", "Oak" and "Oak Hill" (ambiguous), and "Capital", "Equity" and
+    "Equity Group" (nothing). A single common word still matches when only one stored manager
+    starts with it ("Green": Green Mountain Partners), and so does another firm whose name
+    differs by a generic word. The alias file can stop a known case: "none" for another firm
+    (Olympus Capital, Boston Capital, Phoenix Capital), several names for an ambiguous one
+    (Morgan). The app and the export show the buyer's words next to the manager, to spot others.
+- Funds (include_funds, from prompt mandate_v6), matched in the same spirit (src/fund_filter.py)
+  against every name printed in the reports of both LPs:
+  1. the same name once normalized; 2. the same name without generic words (Fund, Partners,
+  Capital...): "Rhone V" for Rhône Partners V.
+  - Several funds: ambiguous, not applied. None: the funds with all the buyer's words are
+    suggested, never applied ("Bridgepoint VI": Bridgepoint Europe VI or its Sidecar).
+  - A name without a number is the first fund, but a buyer can mean the family ("KKR Asian
+    Fund"): ambiguous when other funds of the series contain it. "KKR Asian Fund I" is the first.
+  - Managers and funds add up; the other criteria then apply to all of them. The app says for each
+    LP why a fund is not ranked (not held, marked sold, NAV below $1M, ruled out).
+  - Checked on the 963 printed names of the 778 funds: 912 find only their fund, the 51 names of
+    first funds are ambiguous with their family, and none finds another fund only.
+  - Ruling out a fund by name is not supported.
+- TVPI (tvpi_min, tvpi_max): on the computed TVPI, rounded to two decimals as it is shown, bounds
+  included. A position without paid-in capital never passes.
+- "Globally", "worldwide" and "any region" set no region filter (mandate_v5). "Global funds" keeps
+  the region label global.
  
 ## Known limitations
 Analyst notes (agent_v6). The ranking, the table and the export are computed by the code and are
@@ -413,12 +446,16 @@ not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.ans
   and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the
   2026 target does not change, the later ones are lower).
 
-Mandates (mandate_v4), found by the held-out test:
-- A mandate that only names a manager stops before the ranking, even when the LPs hold its funds
-  (Affinity Equity Partners, Rhône Capital): manager is not a filter.
-- "Tail-end" alone is not a criterion either: the buyer must give an age or a vintage.
-- "Globally" is read as the region label global. "Globally, except Asia" then leaves out the funds
-  labelled north_america, europe or latin_america.
+Mandates (mandate_v5), eval/results/mandate_eval_*_mandate_v5_*.md:
+- Sonnet: 40 of 40 mandates fully correct. Haiku: 39 of 40; on "Tail-end positions: funds older than
+  10 years" it applies the age but also reports "tail-end" as unsupported, as with mandate_v4.
+- These are development cases: the prompt was written from some of them, and its examples "nothing
+  from TPG", "global buyout funds" and "any region" are close to three of them. A new held-out set
+  is needed.
+- "Tail-end" alone is not a criterion: the buyer must give an age or a vintage.
+- The structure of a mandate is near the limit of what the API compiles ("Schema is too complex").
+  Every field is required in the schema sent to it (src/schemas.py); 17 optional fields were
+  refused. A new filter can reach the limit again: try one call before an evaluation.
 
 Ranking:
 - OPERF restated the vintage of 78 funds between reports, often by one year. In a run dated in the

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from src.db import latest_lp_reports, latest_report_date, read_scoring_inputs
 from src.schemas import FundScore, Mandate
-from src.scoring import latest_allocation, score_funds
+from src.scoring import MIN_NAV_MUSD, latest_allocation, score_funds
 
 OPERF_ONLY = ("OPERF",)
 
@@ -17,6 +17,22 @@ OPERF_ONLY = ("OPERF",)
 def _in(column: str, values: list) -> str:
     """'column IN (?, ?, ...)' with one placeholder per value."""
     return f"{column} IN ({', '.join('?' for _ in values)})"
+
+
+def _tvpi(row: dict) -> float | None:
+    """Computed TVPI, rounded as it is shown; None without paid-in capital."""
+    if not row["contributed_musd"]:
+        return None
+    return round((row["distributed_musd"] + row["nav_musd"]) / row["contributed_musd"], 2)
+
+
+def _tvpi_fits(row: dict, mandate: Mandate) -> bool:
+    """Bounds included. A position without a TVPI never passes a TVPI filter."""
+    low, high = mandate.tvpi_min, mandate.tvpi_max
+    if low is None and high is None:
+        return True
+    tvpi = _tvpi(row)
+    return tvpi is not None and (low is None or tvpi >= low) and (high is None or tvpi <= high)
 
 
 def lp_reports(conn: sqlite3.Connection, as_of: date) -> dict[str, date | None]:
@@ -60,6 +76,7 @@ def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date,
         ("fp.strategy", mandate.strategies, mandate.exclude_strategies),
         ("fp.vehicle_type", mandate.vehicle_types, mandate.exclude_vehicle_types),
         ("fp.region", mandate.regions, mandate.exclude_regions),
+        ("fp.manager", [], mandate.exclude_managers),
     ]:
         if values:
             where.append(_in(column, values))
@@ -67,6 +84,11 @@ def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date,
         if excluded:  # only the named values: a "global" fund is kept
             where.append(f"NOT {_in(column, excluded)}")
             params += excluded
+    # The funds asked for by name are added to those of the managers asked for.
+    if wanted := [(c, v) for c, v in (("fp.manager", mandate.include_managers),
+                                      ("p.fund_key", mandate.include_funds)) if v]:
+        where.append("(" + " OR ".join(_in(c, v) for c, v in wanted) + ")")
+        params += [x for _, v in wanted for x in v]
 
     rows = conn.execute(
         f"SELECT p.fund_key, p.fund_name, {vintage}, fp.manager, fp.strategy, fp.vehicle_type, "
@@ -78,7 +100,7 @@ def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date,
         "ORDER BY p.nav_musd DESC, p.fund_key",
         params,
     ).fetchall()
-    return [dict(r) for r in rows]
+    return [row for r in rows if _tvpi_fits(row := dict(r), mandate)]
 
 
 def _with_source_page(row: dict) -> dict:
@@ -98,12 +120,7 @@ def _public_position(row: dict) -> dict:
         position["is_evergreen"] = bool(position["is_evergreen"])
     position = _with_source_page(position)
     position["corrected_fields"] = json.loads(position["corrected_fields"] or "[]")
-    contributed = position["contributed_musd"]
-    position["tvpi_computed"] = (
-        round((position["distributed_musd"] + position["nav_musd"]) / contributed, 2)
-        if contributed
-        else None
-    )
+    position["tvpi_computed"] = _tvpi(position)
     return position
 
 
@@ -113,22 +130,55 @@ def score_positions(
 ) -> dict:
     """Rank every candidate of the chosen LPs matching the mandate by sale score; return the best
     top_n. A fund held by two LPs is two positions. "lps" in the result: context of each LP, only
-    its name and a null report_date when it has no report yet."""
+    its name and a null report_date when it has no report yet. The managers of the mandate are
+    stored names (resolve_managers), its funds are fund_keys (resolve_funds); manager_candidates
+    counts the candidates of each manager, fund_status says what each LP holds of each fund."""
     as_of = as_of or latest_report_date(conn)
     reports = lp_reports(conn, as_of)
     matched = {(lp, r["fund_key"]): r for lp in lps if reports[lp]
                for r in _matching_rows(conn, mandate, as_of, lp, reports[lp])}
     # Score the whole report: a successor fund may lie outside the mandate filters.
     scores = [(lp, s) for lp, s in score_lps(conn, as_of, lps) if (lp, s.fund_key) in matched]
+    candidates = {(lp, s.fund_key) for lp, s in scores}
     return {
         "as_of": as_of.isoformat(),
         "lps": [_lp_context(conn, lp, as_of, reports[lp], sum(x == lp for x, _ in scores))
                 for lp in lps],
         "total_matched": len(matched),
         "total_candidates": len(scores),
+        **({"manager_candidates": {m: sum(matched[lp, s.fund_key]["manager"] == m
+                                          for lp, s in scores)
+                                   for m in mandate.include_managers}}
+           if mandate.include_managers else {}),
+        **({"fund_status": {key: {lp: _fund_status(conn, key, lp, reports[lp],
+                                                   (lp, key) in candidates) for lp in lps}
+                            for key in mandate.include_funds}} if mandate.include_funds else {}),
         "funds": [{"lp": lp, **s.model_dump(), **_public_position(matched[lp, s.fund_key])}
                   for lp, s in scores[:top_n]],
     }
+
+
+def _fund_status(conn: sqlite3.Connection, key: str, lp: str, report: date | None,
+                 is_candidate: bool) -> str:
+    """Why a fund asked for by name is in the ranking of one LP, or not."""
+    if is_candidate:
+        return "candidate"
+    if report is None:
+        return "no report yet"
+    if lp == "OPERF":
+        row = conn.execute("SELECT nav_musd, sold_secondary FROM positions WHERE fund_key = ? "
+                           "AND as_of = ?", (key, report.isoformat())).fetchone()
+    else:
+        row = conn.execute("SELECT nav_musd, 0 FROM other_lp_funds WHERE fund_key = ? AND lp = ? "
+                           "AND as_of = ?", (key, lp, report.isoformat())).fetchone()
+    if row is None:
+        return "not held"
+    nav, sold = row
+    if sold:
+        return "marked sold"
+    if nav < MIN_NAV_MUSD:
+        return f"NAV below ${MIN_NAV_MUSD:g}M"
+    return "ruled out by another criterion"
 
 
 def _lp_context(conn: sqlite3.Connection, lp: str, as_of: date, report: date | None,

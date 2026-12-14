@@ -1,0 +1,12 @@
+{"id": 1, "text": "Who holds Cinven VI, and would they sell?", "expected": {"include_funds": ["Cinven VI"]}, "unsupported_keywords": []}
+{"id": 2, "text": "Looking for Rhone V or Silver Lake IV", "expected": {"include_funds": ["Rhone V", "Silver Lake IV"]}, "unsupported_keywords": []}
+{"id": 3, "text": "KKR North America XI positions above $50M NAV", "expected": {"include_funds": ["KKR North America XI"], "nav_min_musd": 50.0}, "unsupported_keywords": []}
+{"id": 4, "text": "Francisco Partners funds, plus Vista Foundation III", "expected": {"include_managers": ["Francisco Partners"], "include_funds": ["Vista Foundation III"]}, "unsupported_keywords": []}
+{"id": 5, "text": "All KKR Asian funds", "expected": {"include_funds": ["KKR Asian"]}, "unsupported_keywords": []}
+{"id": 6, "text": "Blackstone buyout funds", "expected": {"include_managers": ["Blackstone"], "strategies": ["buyout"]}, "unsupported_keywords": []}
+{"id": 7, "text": "Funds of General Atlantic", "expected": {"include_managers": ["General Atlantic"]}, "unsupported_keywords": []}
+{"id": 8, "text": "NOAL", "expected": {"include_funds": ["NOAL"]}, "unsupported_keywords": []}
+{"id": 9, "text": "Buyout funds, but not KKR Asian Fund III", "expected": {"strategies": ["buyout"]}, "unsupported_keywords": ["asian fund iii"]}
+{"id": 10, "text": "The latest TPG fund", "expected": {"include_managers": ["TPG"]}, "unsupported_keywords": ["latest"]}
+{"id": 11, "text": "Any exposure to BCP VII?", "expected": {"include_funds": ["BCP VII"]}, "unsupported_keywords": []}
+{"id": 12, "text": "Buyout funds with a TVPI above 2x, nothing from Apollo", "expected": {"strategies": ["buyout"], "tvpi_min": 2.0, "exclude_managers": ["Apollo"]}, "unsupported_keywords": []}

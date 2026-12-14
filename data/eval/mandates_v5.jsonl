@@ -1,0 +1,17 @@
+{"id": 1, "text": "We buy buyout and growth positions globally, but our committee won't take any Asia exposure and we don't do venture. What could we look at?", "expected": {"strategies": ["buyout", "growth"], "exclude_strategies": ["venture"], "exclude_regions": ["asia"]}, "unsupported_keywords": []}
+{"id": 2, "text": "Looking for mature funds, 2013 vintage or earlier, where each position still has more than $15M of NAV. Strategy and region are open.", "expected": {"vintage_max": 2013, "nav_min_musd": 15.0}, "unsupported_keywords": []}
+{"id": 3, "text": "We know Affinity Equity Partners well and would like to add exposure to their funds through secondaries. Which positions might come to market?", "expected": {"include_managers": ["Affinity Equity Partners"]}, "unsupported_keywords": []}
+{"id": 4, "text": "We are interested in Rhône Capital funds. Show us where the LPs hold them and which positions look most likely to trade.", "expected": {"include_managers": ["Rhône Capital"]}, "unsupported_keywords": []}
+{"id": 5, "text": "Anything tail-end we could pick up?", "expected": {}, "unsupported_keywords": ["tail"]}
+{"id": 6, "text": "Buyout funds worldwide, NAV above $50M", "expected": {"strategies": ["buyout"], "nav_min_musd": 50.0}, "unsupported_keywords": []}
+{"id": 7, "text": "Global funds only, vintage 2012 or later", "expected": {"regions": ["global"], "vintage_min": 2012}, "unsupported_keywords": []}
+{"id": 8, "text": "Positions in any region, managed by Rhone", "expected": {"include_managers": ["Rhone"]}, "unsupported_keywords": []}
+{"id": 9, "text": "Growth funds, but nothing from TPG or Warburg Pincus", "expected": {"strategies": ["growth"], "exclude_managers": ["TPG", "Warburg Pincus"]}, "unsupported_keywords": []}
+{"id": 10, "text": "KKR funds, excluding Asia", "expected": {"include_managers": ["KKR"], "exclude_regions": ["asia"]}, "unsupported_keywords": []}
+{"id": 11, "text": "Oak funds, 10 years or older", "expected": {"include_managers": ["Oak"], "age_min_years": 10}, "unsupported_keywords": []}
+{"id": 12, "text": "Buyout funds with a TVPI above 1.5x", "expected": {"strategies": ["buyout"], "tvpi_min": 1.5}, "unsupported_keywords": []}
+{"id": 13, "text": "Funds held at a multiple between 1.2x and 2x", "expected": {"tvpi_min": 1.2, "tvpi_max": 2.0}, "unsupported_keywords": []}
+{"id": 14, "text": "Positions below 1.0x TVPI, except Carlyle", "expected": {"tvpi_max": 1.0, "exclude_managers": ["Carlyle"]}, "unsupported_keywords": []}
+{"id": 15, "text": "KKR North America Fund XI", "expected": {"include_funds": ["KKR North America Fund XI"]}, "unsupported_keywords": []}
+{"id": 16, "text": "Venture funds with a net IRR above 15%", "expected": {"strategies": ["venture"]}, "unsupported_keywords": ["irr"]}
+{"id": 17, "text": "Buyout funds, no first-time managers", "expected": {"strategies": ["buyout"]}, "unsupported_keywords": ["first-time"]}

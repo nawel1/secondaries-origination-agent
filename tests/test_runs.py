@@ -105,3 +105,22 @@ def test_no_criteria_status_round_trip(conn):
                n_model_calls=0, as_of=None, answer="No criterion of this mandate can be applied.")
     save_run(conn, run)
     assert load_run(conn, "nc") == run
+
+
+def test_prompt_columns_are_added_to_an_older_database_without_losing_rows(tmp_path):
+    path = tmp_path / "old.db"
+    conn = init_runs_db(path)
+    save_run(conn, _run("old", datetime(2026, 12, 1, tzinfo=UTC)))
+    save_validation(conn, "old", "OPERF", "usv 2014", "shortlist", "note")
+    for column in ("mandate_prompt", "agent_prompt"):
+        conn.execute(f"ALTER TABLE runs DROP COLUMN {column}")
+    conn.commit()
+    conn.close()
+
+    for _ in range(2):  # opening it again changes nothing
+        conn = init_runs_db(path)
+        assert load_run(conn, "old") == _run("old", datetime(2026, 12, 1, tzinfo=UTC))
+        assert get_validations(conn, "old")["OPERF", "usv 2014"]["note"] == "note"
+    save_run(conn, _run("new", datetime(2026, 12, 2, tzinfo=UTC), mandate_prompt="mandate_v5",
+                        agent_prompt="agent_v6"))
+    assert load_run(conn, "new").mandate_prompt == "mandate_v5"

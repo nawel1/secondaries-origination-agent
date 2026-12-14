@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS runs (
     input_tokens INTEGER NOT NULL,
     output_tokens INTEGER NOT NULL,
     cost_usd REAL,
-    duration_s REAL NOT NULL
+    duration_s REAL NOT NULL,
+    mandate_prompt TEXT,
+    agent_prompt TEXT
 );
 
 CREATE TABLE IF NOT EXISTS run_steps (
@@ -63,6 +65,11 @@ def init_runs_db(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    # Databases created before the prompts were recorded: add the columns, keep every row.
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(runs)")}
+    for column in ("mandate_prompt", "agent_prompt"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")
     return conn
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from src.agent import run_agent
 from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
-from src.report import lp_lines, ranking_markdown
+from src.report import criteria, lp_lines, name_details, ranking_markdown
 from src.runs import init_runs_db, save_run
 
 DB_PATH = Path("data/portfolio.db")
@@ -41,6 +41,9 @@ def main() -> None:
     print(f"status: {run.status}" + (f" ({run.error})" if run.error else ""))
     print(f"\n{run.answer}\n")
     if ranking := ranking_markdown(run):
+        applied, not_applied = criteria(run.mandate, name_details(run))
+        print(f"Criteria applied: {' · '.join(applied) or 'none'}")
+        print(f"Not applied: {' · '.join(not_applied) or 'none'}")
         print("\n".join(lp_lines(run)) + f"\n\n{ranking}\n")
     cost = "n/a (no price)" if run.cost_usd is None else f"${run.cost_usd:.4f}"
     print(

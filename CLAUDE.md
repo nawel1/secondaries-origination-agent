@@ -24,7 +24,7 @@ The code parses the mandate, ranks every candidate (score_positions) and passes 
 ranking to the model, whose only tool is get_manager_history. Runs and decisions are
 stored in data/runs.db.
 Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
-classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v4, agent_v6.
+classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v6, agent_v6.
 
 ## Rules
 - The LLM extracts, classifies and explains. Code computes and ranks. The model may
@@ -37,7 +37,8 @@ classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v4, agent_v
 - Every extracted value keeps its source file and page. The allocation has a source URL
   in config/allocation.csv instead. Amounts in millions of USD (_musd).
 - Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv
-  and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv. The agent's
+  and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv, other names of a manager in
+  config/manager_aliases.csv. The agent's
   tools open portfolio.db read-only.
 - Adding an OPERF quarter: put the PDF in data/raw/operf/, add its OPERF and WSIB rows to
   config/allocation.csv (target in force at that date), then build_db, classify_funds, build_db. Adding a WSIB report: put the

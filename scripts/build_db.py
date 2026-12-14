@@ -34,6 +34,7 @@ from src.extract import (
     operf_totals,
 )
 from src.ingest import read_pages
+from src.manager_filter import read_aliases, read_managers
 from src.matching import CACHE_PATH as MATCHES_CACHE_PATH
 from src.matching import decide_matches, read_cache
 from src.other_lp import group_funds
@@ -219,6 +220,10 @@ def load_fund_profiles(
         insert_fund_profile(conn, profile, fields)
         n_corrected += bool(fields)
     print(f"fund_profiles: {len(profiles)} rows, {n_corrected} funds corrected")
+    stored = read_managers(conn)
+    # An ambiguous alias can also name a manager that is not stored.
+    if unused := sorted({", ".join(m) for m in read_aliases().values() if m and not stored & {*m}}):
+        print(f"  WARNING manager_aliases.csv, no such manager: {', '.join(unused)}")
 
 
 def load_fund_matches(

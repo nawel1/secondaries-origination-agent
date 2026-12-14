@@ -1,4 +1,5 @@
 import pytest
+from anthropic import transform_schema
 from pydantic import ValidationError
 
 from src.schemas import FundProfile, Mandate
@@ -158,3 +159,11 @@ def test_only_operf_positions_need_a_vintage():
     with pytest.raises(ValidationError, match="needs a vintage"):
         _position(vintage=None)
     assert _position(lp="WSIB", vintage=None).vintage is None
+
+
+def test_mandate_schema_sent_to_the_api_has_no_optional_field():
+    # An optional field doubles part of the compiled schema: the API refused 17 of them.
+    schema = transform_schema(Mandate)
+    assert schema["required"] == list(Mandate.model_fields)
+    assert str(schema).count("anyOf") <= 16  # documented limit
+    assert Mandate() == Mandate.model_validate({})  # older runs lack the newer fields

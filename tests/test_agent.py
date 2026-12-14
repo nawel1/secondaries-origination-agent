@@ -1,5 +1,7 @@
 import copy
+import hashlib
 import json
+import re
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -10,7 +12,9 @@ import pytest
 from anthropic import APIConnectionError
 
 from src.agent import (
+    AGENT_PROMPT_PATH,
     FILTER_FIELDS,
+    MANDATE_PROMPT_PATH,
     NO_CANDIDATE_ANSWER,
     has_applicable_criteria,
     parse_mandate,
@@ -25,7 +29,7 @@ from src.db import (
 )
 from src.extract import load_prompt
 from src.report import export_markdown, ranked_table
-from src.runs import init_runs_db, save_run
+from src.runs import init_runs_db, load_run, save_run
 from src.schemas import FundProfile, Mandate
 from tests.helpers import make_position
 
@@ -117,7 +121,7 @@ def test_code_ranks_then_the_model_comments(conn):
     ranking, history = run.steps
     assert (ranking.name, ranking.error) == ("score_positions", None)
     assert ranking.input == {"mandate": BUYOUT.model_dump(), "as_of": "2026-06-30", "top_n": 10,
-                             "lps": ["OPERF"], "agent_prompt": "agent_v6"}
+                             "lps": ["OPERF"]}
     assert ranking.output["total_candidates"] == 1
     assert history.name == "get_manager_history"
 
@@ -279,13 +283,14 @@ def test_parse_mandate_uses_the_given_prompt(tmp_path):
 
     assert calls[0]["system"] == "Test mandate prompt."
     assert calls[1]["system"].startswith("# Role")
-    assert "latin_america" in calls[1]["system"]  # default is mandate_v4
+    assert "latin_america" in calls[1]["system"]  # default is mandate_v6
 
 
 # One valid value per filter field; a new Mandate field fails here until it is added.
 FILTER_VALUES = {
     "vintage_min": 2010, "vintage_max": 2015, "age_min_years": 5, "age_max_years": 10,
-    "nav_min_musd": 1.0, "nav_max_musd": 50.0, "strategies": ["buyout"],
+    "nav_min_musd": 1.0, "nav_max_musd": 50.0, "tvpi_min": 1.5, "tvpi_max": 2.0,
+    "include_managers": ["KKR"], "exclude_managers": ["TPG"], "include_funds": ["TPG Growth V"], "strategies": ["buyout"],
     "vehicle_types": ["direct"], "regions": ["global"], "exclude_strategies": ["venture"],
     "exclude_vehicle_types": ["secondaries"], "exclude_regions": ["asia"],
 }
@@ -341,3 +346,120 @@ def test_no_report_of_the_chosen_lp_ends_the_run_before_any_call(conn, monkeypat
     run = _run(client, conn, lps=("WSIB",))
     assert (run.status, run.steps, run.input_tokens) == ("ok", [], 0)
     assert run.answer == "No report of WSIB on or before 2026-06-30: nothing to rank."
+
+
+# Managers
+
+
+def _parsed(**fields) -> FakeClient:
+    return FakeClient(Mandate(**fields), [_response([_text("Done.")], "end_turn")])
+
+
+def test_managers_are_matched_before_the_ranking(conn):
+    run = _run(_parsed(include_managers=["Advent", "EQT"]), conn)
+    assert run.status == "ok"
+    assert run.mandate.include_managers == ["Advent International"]
+    assert run.mandate.unsupported_criteria == ['manager "EQT": no fund of this manager in the data']
+    [ranking] = run.steps
+    assert ranking.input["managers_asked"] == {"Advent International": "Advent"}
+    assert ranking.output["manager_candidates"] == {"Advent International": 1}
+    md = export_markdown(run, {})
+    assert "- Managers: Advent International (asked: Advent; 1 candidate)" in md
+    assert '- manager "EQT": no fund of this manager in the data' in md
+
+
+@pytest.mark.parametrize("other", [{}, {"strategies": ["buyout"]}])
+def test_unknown_managers_only_never_widen_the_search(conn, other):
+    client = FakeClient(Mandate(include_managers=["EQT", "Triton"], **other), [])
+    run = _run(client, conn)
+    assert (run.status, run.steps, client.create_calls) == ("no_criteria", [], [])
+    assert run.answer.startswith("None of the managers or funds asked for could be matched")
+    assert run.answer.count("EQT") == run.answer.count("Triton") == 1
+
+
+def test_excluding_only_an_unknown_manager_is_not_a_criterion(conn):
+    run = _run(FakeClient(Mandate(exclude_managers=["EQT"]), []), conn)
+    assert run.status == "no_criteria"
+    assert 'excluded manager "EQT"' in run.answer
+
+
+def test_no_candidate_answer_names_the_managers(conn):
+    run = _run(_parsed(include_managers=["Advent"], vintage_max=1990), conn)
+    assert run.answer == NO_CANDIDATE_ANSWER + " Managers: Advent International."
+
+
+# Funds
+
+
+GPE_X = "advent international gpe x"
+
+
+def test_funds_are_matched_before_the_ranking(conn):
+    client = _parsed(include_funds=["Advent International GPE X", "BCP VII"])
+    run = _run(client, conn)
+    assert run.status == "ok"
+    assert run.mandate.include_funds == [GPE_X]
+    assert run.mandate.unsupported_criteria == ['fund "BCP VII": no fund of this name in the data']
+    [ranking] = run.steps
+    assert ranking.output["fund_status"] == {GPE_X: {"OPERF": "candidate"}}
+    # The model reads the name of the fund, not its key.
+    message = client.create_calls[0]["messages"][0]["content"]
+    assert '"include_funds": [\n    "Advent International GPE X"\n  ]' in message
+
+
+def test_unknown_funds_only_never_widen_the_search(conn):
+    client = FakeClient(Mandate(include_funds=["BCP VII"], strategies=["buyout"]), [])
+    run = _run(client, conn)
+    assert (run.status, run.steps, client.create_calls) == ("no_criteria", [], [])
+    assert 'fund "BCP VII"' in run.answer
+
+
+def test_an_unknown_manager_does_not_stop_a_known_fund(conn):
+    run = _run(_parsed(include_managers=["EQT"], include_funds=["Advent International GPE X"]), conn)
+    assert (run.status, run.mandate.include_managers) == ("ok", [])
+    assert run.steps[0].output["total_candidates"] == 1
+
+
+def test_no_candidate_answer_says_what_each_lp_holds(conn):
+    run = _run(_parsed(include_funds=["Advent International GPE X"], vintage_max=1990), conn)
+    assert run.answer == (NO_CANDIDATE_ANSWER + " Advent International GPE X "
+                          "(OPERF: ruled out by another criterion).")
+
+
+# Prompt versions
+
+
+@pytest.mark.parametrize("mandate", [BUYOUT, Mandate()])  # ranked, and stopped before it
+def test_each_run_records_both_prompts(conn, tmp_path, mandate):
+    run = _run(FakeClient(mandate, [_response([_text("Done.")], "end_turn")]), conn)
+    runs_conn = init_runs_db(tmp_path / "runs.db")
+    save_run(runs_conn, run)
+    saved = load_run(runs_conn, run.run_id)
+    assert saved.mandate_prompt == MANDATE_PROMPT_PATH.stem == "mandate_v6"
+    assert saved.agent_prompt == AGENT_PROMPT_PATH.stem
+
+
+@pytest.mark.parametrize(("name", "digest"), [
+    ("mandate_v5", "9d6f53c216f7696334cfb0104009cb0335a898dc34023f81d6acfd453290f2ad"),
+    ("mandate_v6", "281c2627415177d834ab987002e0ad18f795693f128d6c25f07aa32e03615f7b"),
+])
+def test_used_prompt_is_unchanged(name, digest):
+    text = load_prompt(Path(f"prompts/{name}.md")).replace("\r\n", "\n")
+    assert hashlib.sha256(text.encode()).hexdigest() == digest
+
+
+def test_mandate_v6_examples_are_not_in_the_test_mandates():
+    prompt = load_prompt(Path("prompts/mandate_v6.md"))
+    assert "include_funds" in prompt
+    assert not re.search(r"Silver Lake|Rh[oô]ne|Vista|KKR|BCP|NOAL|General Atlantic|Francisco"
+                         r"|Cinven (?:Fund )?VI|latest", prompt)
+
+
+def test_mandate_v4_is_unchanged_and_v5_keeps_its_examples_apart_from_the_test_mandates():
+    v4 = load_prompt(Path("prompts/mandate_v4.md")).replace("\r\n", "\n")
+    assert hashlib.sha256(v4.encode()).hexdigest() == (
+        "479ab462eb89cd27421c4c5c1c7a19624e051b1eeb5cf9d73cdd2c6090a1f02e")
+    v5 = load_prompt(Path("prompts/mandate_v5.md"))
+    assert "exclude_managers" in v5
+    assert '"nothing from TPG" -> exclude_managers: TPG' in v5  # asked for, close to case 9
+    assert not re.search(r"KKR|Apollo|Warburg|Rh[oô]ne|Affinity|Carlyle|\bOak\b", v5)

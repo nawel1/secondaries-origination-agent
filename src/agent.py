@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from src.db import latest_report_date
 from src.extract import DEFAULT_MODEL, load_prompt
+from src.fund_filter import read_funds, resolve_funds
+from src.manager_filter import read_aliases, read_managers, resolve_managers
 from src.schemas import Mandate
 from src.scoring import MIN_NAV_MUSD
 from src.tools import (
@@ -25,7 +27,7 @@ from src.tools import (
     score_positions,
 )
 
-MANDATE_PROMPT_PATH = Path("prompts/mandate_v4.md")
+MANDATE_PROMPT_PATH = Path("prompts/mandate_v6.md")
 AGENT_PROMPT_PATH = Path("prompts/agent_v6.md")
 MAX_TOKENS = 4096
 TOP_N = 10  # funds returned by the ranking
@@ -69,6 +71,9 @@ class AgentRun(BaseModel):
     status: Literal["ok", "max_steps", "error", "no_criteria"] = "ok"
     answer: str = ""
     error: str | None = None
+    # Prompts in force, also for a run that stopped before using them; null in older runs.
+    mandate_prompt: str | None = None
+    agent_prompt: str | None = None
     steps: list[AgentStep] = Field(default_factory=list)
     n_model_calls: int = 0
     input_tokens: int = 0
@@ -102,8 +107,9 @@ def has_applicable_criteria(mandate: Mandate) -> bool:
     return any(getattr(mandate, f) not in (None, []) for f in FILTER_FIELDS)
 
 
-def no_criteria_answer(mandate: Mandate) -> str:
-    text = "No criterion of this mandate can be applied by this tool, so no search was run."
+def no_criteria_answer(mandate: Mandate, reason: str = "No criterion of this mandate can be "
+                       "applied by this tool") -> str:
+    text = f"{reason}, so no search was run."
     if not mandate.unsupported_criteria:
         return text + " The mandate contains no criterion."
     return text + "\n\nUnsupported criteria:\n" + "\n".join(
@@ -111,7 +117,11 @@ def no_criteria_answer(mandate: Mandate) -> str:
     )
 
 
-def first_message(mandate: Mandate, as_of: date, ranking: dict) -> str:
+def first_message(mandate: Mandate, as_of: date, ranking: dict,
+                  funds_asked: dict[str, dict[str, str]] | None = None) -> str:
+    # The model reads the names of the funds, not their keys.
+    mandate = mandate.model_copy(update={"include_funds": [
+        (funds_asked or {}).get(k, {"name": k})["name"] for k in mandate.include_funds]})
     unsupported = "\n".join(f"- {c}" for c in mandate.unsupported_criteria) or "none"
     return (
         f"Report date (as_of): {as_of.isoformat()}\n\n"
@@ -137,11 +147,13 @@ def _record(name: str, tool_input: dict, call: Callable[[], Any]) -> AgentStep:
                      duration_s=time.perf_counter() - start)
 
 
-def _rank(conn: sqlite3.Connection, mandate: Mandate, as_of: date, lps: Sequence[str]
-          ) -> AgentStep:
+def _rank(conn: sqlite3.Connection, mandate: Mandate, as_of: date, lps: Sequence[str],
+          managers_asked: dict[str, str], funds_asked: dict[str, dict[str, str]]) -> AgentStep:
     """Rank the candidates with the parsed mandate and the run's report date."""
     tool_input = {"mandate": mandate.model_dump(), "as_of": as_of.isoformat(), "top_n": TOP_N,
-                  "lps": list(lps), "agent_prompt": AGENT_PROMPT_PATH.stem}
+                  "lps": list(lps),
+                  **({"managers_asked": managers_asked} if managers_asked else {}),
+                  **({"funds_asked": funds_asked} if funds_asked else {})}
     return _record("score_positions", tool_input,
                    lambda: score_positions(conn, mandate, as_of, TOP_N, lps))
 
@@ -187,7 +199,8 @@ def run_agent(
     """
     start = time.perf_counter()
     run = AgentRun(run_id=uuid4().hex, started_at=datetime.now(UTC), model=model,
-                   mandate_text=mandate_text)
+                   mandate_text=mandate_text, mandate_prompt=MANDATE_PROMPT_PATH.stem,
+                   agent_prompt=AGENT_PROMPT_PATH.stem)
 
     def add_usage(usage: Any) -> None:
         run.input_tokens += usage.input_tokens
@@ -201,23 +214,39 @@ def run_agent(
     try:
         run.mandate, usage = parse_mandate(mandate_text, client, model)
         add_usage(usage)
+        wanted = run.mandate.include_managers + run.mandate.include_funds
+        run.mandate, managers_asked = resolve_managers(
+            run.mandate, read_managers(conn), read_aliases())
+        run.mandate, funds_asked = resolve_funds(run.mandate, read_funds(conn))
+        if wanted and not run.mandate.include_managers + run.mandate.include_funds:
+            # Nothing of what was asked for by name: never search the rest instead.
+            run.status = "no_criteria"
+            run.answer = no_criteria_answer(
+                run.mandate, "None of the managers or funds asked for could be matched")
+            return _finish(run, model, prices, start)
         if not has_applicable_criteria(run.mandate):
             # Never widen the mandate into an unfiltered search.
             run.status = "no_criteria"
             run.answer = no_criteria_answer(run.mandate)
             return _finish(run, model, prices, start)
         run.as_of = run_date
-        ranking = _rank(conn, run.mandate, run.as_of, lps)
+        ranking = _rank(conn, run.mandate, run.as_of, lps, managers_asked, funds_asked)
         run.steps.append(ranking)
         if ranking.error:
             run.status, run.error = "error", ranking.error
             return _finish(run, model, prices, start)
         if not ranking.output["total_candidates"]:
             run.answer = NO_CANDIDATE_ANSWER
+            if run.mandate.include_managers:
+                run.answer += f" Managers: {', '.join(run.mandate.include_managers)}."
+            for key, status in ranking.output.get("fund_status", {}).items():
+                held = ", ".join(f"{lp}: {s}" for lp, s in status.items())
+                run.answer += f" {funds_asked[key]['name']} ({held})."
             return _finish(run, model, prices, start)
         system = load_prompt(AGENT_PROMPT_PATH)
         messages: list[dict] = [
-            {"role": "user", "content": first_message(run.mandate, run.as_of, ranking.output)}
+            {"role": "user", "content": first_message(
+                run.mandate, run.as_of, ranking.output, funds_asked)}
         ]
         while True:
             response = client.messages.create(

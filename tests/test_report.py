@@ -8,6 +8,7 @@ from src.agent import AgentRun, AgentStep
 from src.report import (
     DECISION_LABELS,
     SOURCE_LABEL_RE,
+    SUPPORTED,
     candidate_total,
     changed_validations,
     coverage,
@@ -17,6 +18,7 @@ from src.report import (
     global_note,
     holders_line,
     lp_lines,
+    name_details,
     plain,
     ranked_table,
     ranking_markdown,
@@ -591,3 +593,43 @@ def test_changed_validations_returns_only_rows_that_differ():
 
 def test_plain_escapes_dollars():
     assert plain("NAV $10M to $20M") == "NAV \\$10M to \\$20M"
+
+
+def test_criteria_show_managers_and_tvpi():
+    mandate = Mandate(include_managers=["Rhône Capital", "KKR"], exclude_managers=["TPG"],
+                      tvpi_min=1.5, tvpi_max=2.0)
+    step = _ranking_step()
+    step.input = {"managers_asked": {"Rhône Capital": "Rhone", "KKR": "KKR", "TPG": "TPG Capital"}}
+    step.output["manager_candidates"] = {"Rhône Capital": 3, "KKR": 0}
+    run = _run([step]).model_copy(update={"mandate": mandate})
+    applied, _ = criteria(run.mandate, name_details(run))
+    assert applied == [
+        "TVPI at least (x): 1.5", "TVPI at most (x): 2.0",
+        "Managers: Rhône Capital (asked: Rhone; 3 candidates), KKR (0 candidates)",
+        "Managers excluded: TPG (asked: TPG Capital)"]
+    assert f"- {applied[2]}" in export_markdown(run, {})
+    assert name_details(SCORED_RUN) == {}  # runs saved before the filter existed
+
+
+def test_help_line_names_every_kind_of_filter():
+    for word in ("strategy", "region", "vehicle type", "vintage", "age", "NAV", "TVPI", "manager", "fund name"):
+        assert word in SUPPORTED
+
+
+def test_criteria_show_the_funds_asked_for():
+    mandate = Mandate(include_managers=["KKR"], include_funds=["rhone v", "cinven vi"])
+    step = _ranking_step()
+    step.input = {"managers_asked": {"KKR": "KKR"}, "funds_asked": {
+        "rhone v": {"name": "Rhône Partners V", "asked": "Rhone V"},
+        "cinven vi": {"name": "Sixth Cinven Fund", "asked": "Sixth Cinven Fund"}}}
+    step.output |= {"manager_candidates": {"KKR": 2}, "fund_status": {
+        "rhone v": {"OPERF": "candidate", "WSIB": "candidate"},
+        "cinven vi": {"OPERF": "candidate", "WSIB": "not held"}}}
+    run = _run([step]).model_copy(update={"mandate": mandate})
+    applied, _ = criteria(run.mandate, name_details(run))
+    funds = ("Rhône Partners V (asked: Rhone V; 2 candidates), "
+             "Sixth Cinven Fund (1 candidate; WSIB: not held)")
+    assert applied == ["Managers: KKR (2 candidates)", f"Or funds: {funds}"]
+    assert f"- Or funds: {funds}" in export_markdown(run, {})
+    alone = mandate.model_copy(update={"include_managers": []})
+    assert criteria(alone, name_details(run))[0] == [f"Funds: {funds}"]

@@ -4,9 +4,6 @@ from types import SimpleNamespace
 import pytest
 
 from eval.mandate_eval import (
-    FIELDS,
-    INPUT_PATH,
-    UNSUPPORTED,
     compare,
     evaluate_case,
     load_cases,
@@ -85,14 +82,6 @@ def test_exclusions_are_compared_as_sets_and_invented_ones_reported():
     assert result["added"] == ["exclude_strategies"]
 
 
-@pytest.mark.parametrize("name", ["mandates.jsonl", "mandates_exclusions.jsonl"])
-def test_eval_cases_set_every_field_and_are_valid_mandates(name):
-    for case in load_cases(INPUT_PATH.with_name(name)):
-        # A field missing from "expected" would never be checked.
-        assert set(case["expected"]) == set(FIELDS) - {UNSUPPORTED}, case["id"]
-        Mandate(**case["expected"])
-
-
 def test_report_path_depends_on_model_prompt_and_input():
     prompt = Path("prompts/mandate_v3.md")
     names = [report_path("m", prompt, Path(f"data/eval/{name}.jsonl")).name
@@ -129,3 +118,34 @@ def test_nearest_rank_quantiles():
     assert nearest_rank(values, 0.5) == 0.3
     assert nearest_rank(values, 0.95) == 0.5
     assert nearest_rank([], 0.5) is None
+
+
+def test_managers_are_compared_whatever_the_writing():
+    expected = {"include_managers": ["KKR", "Rhône Capital"]}
+    assert compare(expected, [], Mandate(include_managers=["Rhone", "KKR"]))["diffs"] == {}
+    for wrong in (["KKR"], ["KKR", "Apollo"], []):
+        assert "include_managers" in compare(expected, [], Mandate(include_managers=wrong))["diffs"]
+
+
+def test_a_field_the_case_does_not_name_must_stay_empty():
+    result = compare({"strategies": ["buyout"]}, [],
+                     Mandate(strategies=["buyout"], tvpi_min=1.5, include_managers=["KKR"]))
+    assert set(result["diffs"]) == {"tvpi_min", "include_managers"}
+    assert set(result["added"]) == {"tvpi_min", "include_managers"}
+
+
+@pytest.mark.parametrize("name", ["mandates", "mandates_exclusions", "mandates_v5", "mandates_v6"])
+def test_expected_outputs_are_valid_mandates(name):
+    cases = load_cases(Path(f"data/eval/{name}.jsonl"))
+    assert len({c["id"] for c in cases}) == len(cases)
+    for case in cases:
+        assert set(case["expected"]) <= set(Mandate.model_fields)
+        Mandate(**case["expected"])
+
+
+def test_funds_are_compared_without_generic_words():
+    expected = {"include_funds": ["KKR Asian", "Rhone V"]}
+    assert compare(expected, [], Mandate(
+        include_funds=["Rhône Partners V", "KKR Asian funds"]))["diffs"] == {}
+    for wrong in (["Rhone V"], ["KKR Asian", "Rhone IV"]):
+        assert "include_funds" in compare(expected, [], Mandate(include_funds=wrong))["diffs"]

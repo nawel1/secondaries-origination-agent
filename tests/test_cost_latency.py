@@ -241,3 +241,10 @@ def test_batch_options_reach_the_agent_and_the_chosen_database(tmp_path, monkeyp
     assert seen == [("first", PRICED, ["OPERF", "WSIB"])]
     assert len(load_runs(connect_readonly(chosen))) == 1
     assert not default.exists()
+
+
+def test_heading_uses_the_prompt_saved_with_the_run(runs_db):
+    run = _ranked("a", "2026-12-01T10:00:00", {"lps": ["OPERF"]})
+    conn = runs_db([run.model_copy(update={"agent_prompt": "agent_v6"})])
+    assert list(model_stats(load_runs(conn, agent_prompt="agent_v5"))) == [
+        f"{PRICED}, agent_v6 (OPERF)"]

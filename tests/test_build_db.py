@@ -136,3 +136,12 @@ def test_build_warns_about_funds_of_another_lp_to_classify(capsys):
                              "reason": None})
     build_db.load_other_lp_funds(conn)
     assert "1 funds to classify, WSIB cannot be scored" in capsys.readouterr().out
+
+
+def test_alias_of_a_missing_manager_is_reported(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(build_db, "read_aliases", lambda: {
+        "usv": ("Union Square Ventures",), "m": ("M", "Not stored"), "other": ()})
+    empty = tmp_path / "corrections.csv"
+    empty.write_text("fund_key,field,value\n", encoding="utf-8")
+    build_db.load_fund_profiles(_db(), [_profiles(tmp_path / "p.json", "vip iv")], empty)
+    assert "no such manager: Union Square Ventures\n" in capsys.readouterr().out

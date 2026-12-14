@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal, TypeAlias
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Strategy: TypeAlias = Literal["buyout", "growth", "venture", "credit", "other"]
 VehicleType: TypeAlias = Literal["direct", "fund_of_funds", "secondaries", "co_investment"]
@@ -94,8 +94,16 @@ class ExtractedPage(BaseModel):
     )
 
 
+def _require_every_field(schema: dict) -> None:
+    schema["required"] = list(schema["properties"])
+
+
 class Mandate(BaseModel):
     """A buyer's search criteria, parsed from a natural-language request."""
+
+    # For the API only: an optional field is expensive in a structured output, and 17 of them
+    # are refused ("Schema is too complex"). The defaults below still load older runs.
+    model_config = ConfigDict(json_schema_extra=_require_every_field)
 
     vintage_min: int | None = Field(
         None, description="Earliest vintage year to consider."
@@ -114,6 +122,12 @@ class Mandate(BaseModel):
     )
     nav_max_musd: float | None = Field(
         None, ge=0, description="Maximum NAV of the position, in millions of USD."
+    )
+    tvpi_min: float | None = Field(
+        None, ge=0, description="Minimum TVPI (multiple of the capital paid in), e.g. 1.5."
+    )
+    tvpi_max: float | None = Field(
+        None, ge=0, description="Maximum TVPI (multiple of the capital paid in), e.g. 2.0."
     )
     strategies: list[Strategy] = Field(
         default_factory=list,
@@ -134,6 +148,18 @@ class Mandate(BaseModel):
     )
     exclude_regions: list[Region] = Field(
         default_factory=list, description="Fund regions the buyer rules out."
+    )
+    include_managers: list[str] = Field(
+        default_factory=list,
+        description="Managers to consider, in the buyer's words. Empty means no filter.",
+    )
+    exclude_managers: list[str] = Field(
+        default_factory=list, description="Managers the buyer rules out, in the buyer's words."
+    )
+    include_funds: list[str] = Field(
+        default_factory=list,
+        description="Particular funds to consider, in the buyer's words. Added to the funds of "
+        "include_managers. Empty means no filter.",
     )
     unsupported_criteria: list[str] = Field(
         default_factory=list,
@@ -160,6 +186,12 @@ class Mandate(BaseModel):
             and self.nav_min_musd > self.nav_max_musd
         ):
             raise ValueError("nav_min_musd is greater than nav_max_musd")
+        if (
+            self.tvpi_min is not None
+            and self.tvpi_max is not None
+            and self.tvpi_min > self.tvpi_max
+        ):
+            raise ValueError("tvpi_min is greater than tvpi_max")
         return self
 
     @model_validator(mode="after")

@@ -14,12 +14,14 @@ from src.db import (
     insert_other_lp_position,
     insert_position,
 )
+from src.fund_filter import read_funds
 from src.schemas import FundProfile, Mandate
 from src.scoring import is_candidate
 from src.tools import (
     MANAGER_HISTORY_TOOL,
     ManagerHistoryInput,
     _matching_rows,
+    _tvpi_fits,
     get_manager_history,
     score_lps,
     score_positions,
@@ -461,3 +463,100 @@ def test_similar_managers_come_from_the_chosen_lps(two_lps):
     assert get_manager_history(two_lps, "Alone")["similar_managers"] == []
     assert get_manager_history(two_lps, "Alone", BOTH)["similar_managers"] == ["Alone Partners"]
     assert get_manager_history(two_lps, "Orchid Asia", ("WSIB",))["similar_managers"] == []
+
+
+# Managers and TVPI
+
+
+@pytest.mark.parametrize("lps", [("OPERF",), ("WSIB",), BOTH])
+def test_manager_filter_on_each_lp(two_lps, lps):
+    asked = score_positions(two_lps, Mandate(include_managers=["Advent International"]), lps=lps)
+    assert {f["manager"] for f in asked["funds"]} == {"Advent International"}
+    assert asked["manager_candidates"] == {"Advent International": asked["total_candidates"]}
+    ruled_out = score_positions(two_lps, Mandate(exclude_managers=["Advent International"]),
+                                lps=lps)
+    assert "Advent International" not in {f["manager"] for f in ruled_out["funds"]}
+    everything = score_positions(two_lps, Mandate(), lps=lps)
+    assert (asked["total_candidates"] + ruled_out["total_candidates"]
+            == everything["total_candidates"])
+    assert "manager_candidates" not in everything
+
+
+def test_successor_hidden_by_the_tvpi_filter_still_counts(conn):
+    # GPE X is the successor of GPE VIII for the score, whatever its own TVPI.
+    [fund] = score_positions(conn, Mandate(include_managers=["Advent International"],
+                                           tvpi_min=2.0))["funds"]
+    assert (fund["fund_key"], fund["non_reup_signal"]) == ("advent international gpe viii", 0.0)
+
+
+@pytest.mark.parametrize(("bounds", "kept"), [
+    ({"tvpi_min": 1.5}, True), ({"tvpi_max": 1.5}, True),  # shown as 1.50x: bounds included
+    ({"tvpi_min": 1.51}, False), ({"tvpi_max": 1.49}, False),
+    ({"tvpi_min": 1.2, "tvpi_max": 2.0}, True), ({}, True),
+])
+def test_tvpi_filter_uses_the_rounded_computed_tvpi(bounds, kept):
+    row = {"contributed_musd": 100.0, "distributed_musd": 50.0, "nav_musd": 99.6}  # 1.496
+    assert _tvpi_fits(row, Mandate(**bounds)) is kept
+
+
+def test_position_without_paid_in_capital_never_passes_a_tvpi_filter():
+    row = {"contributed_musd": 0.0, "distributed_musd": 0.0, "nav_musd": 5.0}
+    assert _tvpi_fits(row, Mandate())
+    assert not _tvpi_fits(row, Mandate(tvpi_max=3.0))
+
+
+def test_tvpi_bounds_must_be_in_order():
+    with pytest.raises(ValidationError, match="tvpi_min is greater"):
+        Mandate(tvpi_min=2.0, tvpi_max=1.0)
+
+
+# Funds
+
+
+def test_fund_filter_on_both_lps_keeps_the_score(two_lps):
+    result = score_positions(two_lps, Mandate(include_funds=[SHARED]), lps=BOTH)
+    assert [(f["lp"], f["fund_key"]) for f in result["funds"]] == [
+        ("WSIB", SHARED), ("OPERF", SHARED)]  # by score
+    assert result["fund_status"] == {SHARED: {"OPERF": "candidate", "WSIB": "candidate"}}
+    everything = {(f["lp"], f["fund_key"]): f["score"]
+                  for f in score_positions(two_lps, Mandate(), lps=BOTH)["funds"]}
+    for fund in result["funds"]:  # the successor outside the filter still counts
+        assert fund["score"] == everything[fund["lp"], SHARED]
+
+
+def test_managers_and_funds_add_up_then_the_other_criteria_apply(two_lps):
+    both = Mandate(include_managers=["Union Square Ventures"], include_funds=[SHARED])
+    found = {f["fund_key"] for f in score_positions(two_lps, both)["funds"]}
+    assert found == {"usv 2014", SHARED}
+    buyout = both.model_copy(update={"strategies": ["buyout"]})
+    result = score_positions(two_lps, buyout)
+    assert {f["fund_key"] for f in result["funds"]} == {SHARED}
+    assert result["manager_candidates"] == {"Union Square Ventures": 0}
+
+
+@pytest.mark.parametrize(("key", "extra", "status"), [
+    ("wsib: old alone fund", {}, {"OPERF": "not held", "WSIB": "candidate"}),
+    ("sold fund", {}, {"OPERF": "marked sold", "WSIB": "not held"}),
+    ("tiny fund", {}, {"OPERF": "NAV below $1M", "WSIB": "not held"}),
+    (SHARED, {"nav_min_musd": 100.0},
+     {"OPERF": "candidate", "WSIB": "ruled out by another criterion"}),
+])
+def test_fund_status_says_why_a_fund_is_not_ranked(two_lps, key, extra, status):
+    result = score_positions(two_lps, Mandate(include_funds=[key], **extra), lps=BOTH)
+    assert result["fund_status"] == {key: status}
+
+
+def test_fund_status_of_an_lp_without_a_report(two_lps, tmp_path):
+    w = sqlite3.connect(tmp_path / "q1.db")
+    w.row_factory = sqlite3.Row
+    two_lps.backup(w)
+    insert_allocation(w, {"as_of": "2026-03-31", "actual_pct": 24.7, "target_pct": 20.0,
+                          "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
+    result = score_positions(w, Mandate(include_funds=[SHARED]), Q1, lps=BOTH)
+    assert result["fund_status"] == {SHARED: {"OPERF": "not held", "WSIB": "no report yet"}}
+
+
+def test_stored_names_of_a_fund_at_both_lps(two_lps):
+    fund = read_funds(two_lps)[SHARED]
+    assert fund.name == "Advent International GPE VIII"
+    assert "Advent International GPE VIII-B, L.P." in fund.names

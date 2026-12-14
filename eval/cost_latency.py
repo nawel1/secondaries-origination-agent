@@ -50,7 +50,9 @@ def load_runs(conn: sqlite3.Connection, since: datetime | None = None,
     for r in rows:
         if r["ranking"]:
             ranking = json.loads(r["ranking"])
-            prompt = ranking.get("agent_prompt", agent_prompt)
+            # Recorded with the run; before that, in the ranking step; before that, nowhere.
+            recorded = r["agent_prompt"] if "agent_prompt" in r.keys() else None  # noqa: SIM118
+            prompt = recorded or ranking.get("agent_prompt", agent_prompt)
             lps = ranking.get("lps", ["OPERF"])  # runs saved before WSIB was ranked name no LP
             last_group[r["model"]] = (r["model"] + (f", {prompt}" if prompt else "")
                                       + f" ({' + '.join(lps)})")

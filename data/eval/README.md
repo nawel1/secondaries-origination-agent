@@ -115,7 +115,8 @@ Same rules as classification_labels.csv, plus is_evergreen:
 ## mandates_heldout_agent.jsonl
 
 Held-out test of the analyst notes: 5 mandates written by the user once agent_v6 was final, and
-never used to write a prompt or a check. One JSON object per line: {"id": 1, "text": "..."}.
+not used to write agent_v6 or the check. They are development cases since mandate_v5, which was
+written from their results: a new held-out set is needed to test it. One JSON object per line: {"id": 1, "text": "..."}.
 
 - One Sonnet batch on both LPs, into its own database, then the figure check:
   `python -m eval.run_mandate_batch --model claude-sonnet-5-5 --lp OPERF WSIB
@@ -124,3 +125,19 @@ never used to write a prompt or a check. One JSON object per line: {"id": 1, "te
   --out eval/results/answer_check_heldout.md`
 - The user reads the 5 answers in full. The prompt is not changed after this test: errors go to
   Known limitations in docs/data_notes.md.
+
+## mandates.jsonl, mandates_exclusions.jsonl, mandates_v5.jsonl
+
+Mandates with the expected output of the parser, for `python -m eval.mandate_eval`. A field that
+"expected" does not name must stay empty.
+
+- mandates_v5.jsonl: 17 development cases for mandate_v5 (managers, TVPI, "globally"). The first 5
+  are those of mandates_heldout_agent.jsonl.
+- mandates_v6.jsonl: 12 development cases for mandate_v6 (fund names).
+- Mandate 15 of mandates_v5.jsonl ("KKR North America Fund XI"): the expected output changed with
+  mandate_v6, because the fund filter now exists. It was an unsupported criterion; it is now
+  include_funds. The results of mandate_v5 were measured against the old expected output.
+- Mandate 10 of mandates.jsonl ("Funds managed by KKR or Apollo"): the expected output changed
+  with mandate_v5, because the manager filter now exists. It was two unsupported criteria; it is now
+  include_managers: KKR, Apollo. The results of mandate_v4 and before were measured against the
+  old expected output.

@@ -12,6 +12,7 @@ from src.ingest import publish_reports
 from src.report import (
     DECISION_LABELS,
     SOURCE_LABEL_RE,
+    SUPPORTED,
     changed_validations,
     coverage,
     criteria,
@@ -19,6 +20,7 @@ from src.report import (
     global_note,
     holders_line,
     lp_lines,
+    name_details,
     plain,
     position_key,
     ranked_table,
@@ -96,6 +98,7 @@ st.sidebar.selectbox(
 # Main: new run
 st.title("Secondaries origination agent")
 mandate_text = st.text_area("Buyer mandate", height=120)
+st.caption(SUPPORTED)
 run_clicked = st.button("Run", type="primary")
 st.caption(plain("About $0.04 to $0.08 per run"))
 if run_clicked:
@@ -125,11 +128,12 @@ if run_id:
     rows = [] if no_criteria else ranked_table(run)
     if not no_criteria:
         st.subheader(f"{coverage(run)} · report {run.as_of}")
-    applied, not_applied = criteria(run.mandate)
-    st.markdown(plain(f"**Criteria applied:** {' · '.join(applied) or 'none'}"))
+    applied, not_applied = criteria(run.mandate, name_details(run))
+    if applied or not no_criteria:
+        st.markdown(plain(f"**Criteria applied:** {' · '.join(applied) or 'none'}"))
     if note := global_note(run.mandate):
         st.markdown(note)
-    if not_applied:
+    if not_applied and not no_criteria:  # the no_criteria message already lists them
         st.warning(plain(f"**Not applied:** {' · '.join(not_applied)}"))
     for line in lp_lines(run):
         st.markdown(plain(line))
@@ -195,7 +199,9 @@ if run_id:
     with st.expander("Under the hood", expanded=False):
         cost = "n/a" if run.cost_usd is None else f"${run.cost_usd:.4f}"
         st.markdown(plain(
-            f"Status {run.status} · {run.model} · {run.n_model_calls} model calls · "
+            f"Status {run.status} · {run.model} · "
+            f"{run.mandate_prompt or 'prompt not recorded'}, {run.agent_prompt or '?'} · "
+            f"{run.n_model_calls} model calls · "
             f"{len(run.steps)} tool calls · {run.input_tokens:,} tokens in / "
             f"{run.output_tokens:,} out · cost {cost} · {run.duration_s:.1f} s"
         ))

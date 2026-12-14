@@ -15,12 +15,15 @@ from anthropic import Anthropic
 
 from src.agent import MANDATE_PROMPT_PATH, PRICES_PER_MTOK, cost_usd, parse_mandate
 from src.extract import DEFAULT_MODEL, make_client
+from src.fund_filter import core_words
+from src.manager_filter import match_manager
 from src.schemas import Mandate
 
 INPUT_PATH = Path("data/eval/mandates.jsonl")
 RESULTS_DIR = Path("eval/results")
 SET_FIELDS = {"strategies", "vehicle_types", "regions",
               "exclude_strategies", "exclude_vehicle_types", "exclude_regions"}
+MANAGER_FIELDS = {"include_managers", "exclude_managers"}
 UNSUPPORTED = "unsupported_criteria"
 FIELDS = [f for f in Mandate.model_fields if f != UNSUPPORTED] + [UNSUPPORTED]
 
@@ -34,13 +37,29 @@ def _empty(value: object) -> bool:
     return value is None or value == []
 
 
+def _same_managers(expected: list[str], got: list[str]) -> bool:
+    """Same managers, whatever the writing ("Rhone" or "Rhône Capital")."""
+    return len(expected) == len(got) and all(
+        match_manager(e, set(got), {}) or match_manager(g, {e}, {})
+        for e, g in zip(sorted(expected), sorted(got), strict=True))
+
+
 def compare(expected: dict, keywords: list[str], got: Mandate) -> dict:
     """{"diffs": {field: (expected, got)}, "added": [fields filled although not expected]}."""
     diffs: dict[str, tuple] = {}
     added: list[str] = []
-    for field, exp in expected.items():
+    for field in FIELDS:
+        if field == UNSUPPORTED:
+            continue
         value = getattr(got, field)
-        same = set(exp) == set(value) if field in SET_FIELDS else exp == value
+        # A field missing from the case must stay empty: cases can be older than the field.
+        exp = expected.get(field, [] if isinstance(value, list) else None)
+        if field in MANAGER_FIELDS:
+            same = _same_managers(exp, value)
+        elif field == "include_funds":  # "KKR Asian funds" or "KKR Asian"
+            same = sorted(map(core_words, exp)) == sorted(map(core_words, value))
+        else:
+            same = set(exp) == set(value) if field in SET_FIELDS else exp == value
         if not same:
             diffs[field] = (exp, value)
         if _empty(exp) and not _empty(value):

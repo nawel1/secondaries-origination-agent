@@ -34,6 +34,9 @@ COMMON_WORDS = {"Fund", "Partners", "Partnership", "Capital", "L.P."}
 FUND_NUMBER_RE = re.compile(r"(?:[IVX]+|\d+)[a-z]?(?:-\w+)?")
 # Text shown for a source_link (the label is its query string).
 SOURCE_LABEL_RE = r"\?(.*)#page="
+SUPPORTED = ("Supported: strategy, region, vehicle type, vintage, fund age, NAV, TVPI, manager "
+             "(include or exclude), fund name (include). Not supported: sectors, countries, prices "
+             "and discounts.")
 # Stored decision -> label shown in the app.
 DECISION_LABELS = {"undecided": "undecided", "shortlist": "keep", "reject": "drop"}
 
@@ -55,8 +58,40 @@ def strategy_label(fund: dict, vehicles: dict[str, str] = VEHICLE_LABELS) -> str
     return " · ".join(parts)
 
 
-def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
-    """(criteria applied by the search, criteria that could not be applied)."""
+def _count(n: int) -> str:
+    return f"{n} candidate{'' if n == 1 else 's'}"
+
+
+def name_details(run: AgentRun) -> dict[str, str]:
+    """{stored manager or fund_key: how to show it}, with the buyer's words when they differ and
+    what was found: "Rhône Capital (asked: Rhone; 3 candidates)",
+    "Sixth Cinven Fund (asked: Cinven VI; 1 candidate; WSIB: not held)"."""
+    step = next((s for s in run.steps if s.name == "score_positions" and s.error is None), None)
+    if step is None or not isinstance(step.output, dict):
+        return {}
+    counts = step.output.get("manager_candidates", {})
+    shown = {}
+    for manager, asked in step.input.get("managers_asked", {}).items():
+        notes = [f"asked: {asked}"] if asked.casefold() != manager.casefold() else []
+        if manager in counts:
+            notes.append(_count(counts[manager]))
+        shown[manager] = manager + (f" ({'; '.join(notes)})" if notes else "")
+    for key, fund in step.input.get("funds_asked", {}).items():
+        notes = ([f"asked: {fund['asked']}"]
+                 if fund["asked"].casefold() != fund["name"].casefold() else [])
+        status = step.output.get("fund_status", {}).get(key, {})
+        notes.append(_count(sum(s == "candidate" for s in status.values())))
+        notes += [f"{lp}: {s}" for lp, s in status.items() if s != "candidate"]
+        shown[key] = f"{fund['name']} ({'; '.join(notes)})"
+    return shown
+
+
+def criteria(mandate: Mandate | None, names: dict[str, str] | None = None
+             ) -> tuple[list[str], list[str]]:
+    """(criteria applied by the search, criteria that could not be applied).
+
+    names: name_details of the run.
+    """
     if mandate is None:
         return [], []
     applied = []
@@ -67,6 +102,8 @@ def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
         ("Age at most (years)", mandate.age_max_years),
         ("NAV at least ($M)", mandate.nav_min_musd),
         ("NAV at most ($M)", mandate.nav_max_musd),
+        ("TVPI at least (x)", mandate.tvpi_min),
+        ("TVPI at most (x)", mandate.tvpi_max),
     ]:
         if value is not None:
             applied.append(f"{label}: {value}")
@@ -80,6 +117,14 @@ def criteria(mandate: Mandate | None) -> tuple[list[str], list[str]]:
     ]:
         if values:
             applied.append(f"{label}: {', '.join(values).replace('_', ' ')}")
+    for label, values in [
+        ("Managers", mandate.include_managers),
+        # Added to the managers, when both are asked for.
+        ("Or funds" if mandate.include_managers else "Funds", mandate.include_funds),
+        ("Managers excluded", mandate.exclude_managers),
+    ]:
+        if values:
+            applied.append(f"{label}: {', '.join((names or {}).get(v, v) for v in values)}")
     return applied, list(mandate.unsupported_criteria)
 
 
@@ -427,7 +472,7 @@ def ranking_markdown(run: AgentRun) -> str:
 def export_markdown(run: AgentRun, validations: dict[tuple[str, str], dict],
                     holdings: list[dict] = ()) -> str:
     """Shortlist of the run as Markdown, for sharing."""
-    applied, not_applied = criteria(run.mandate)
+    applied, not_applied = criteria(run.mandate, name_details(run))
     lines = ["# Secondaries shortlist", "", "## Mandate", ""]
     lines += [f"> {line}" for line in run.mandate_text.splitlines()] + [""]
     lines += ["## Criteria applied", ""] + [f"- {c}" for c in applied or ["none"]] + [""]
