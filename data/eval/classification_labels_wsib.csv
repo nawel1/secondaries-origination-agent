@@ -1,21 +1,21 @@
 fund_key,fund_name,vintage,latest_nav_musd,strategy,vehicle_type,region,is_evergreen,unsure,note
-wsib: affinity asia pacific fund iv,"Affinity Asia Pacific Fund IV, L.P.",2013,83.54819,,,,,,
-wsib: bgh capital fund ii,BGH Capital Fund II,2024,48.977214,,,,,,
-wsib: cdh fund iv,"CDH Fund IV, L.P.",2010,2.916216,,,,,,
-wsib: carlyle partners viii,"Carlyle Partners VIII, L.P.",2022,245.920003,,,,,,
-wsib: fountainvest capital partners fund iv,"FountainVest Capital Partners Fund IV, L.P.",2021,119.466213,,,,,,
-wsib: fountainvest china growth capital fund ii,"FountainVest China Growth Capital Fund II, L.P.",2013,8.323431,,,,,,
-wsib: kkr european fund iv,"KKR European Fund IV, L.P.",2015,128.482979,,,,,,
-wsib: menlo olympic fund i,"Menlo Olympic Fund I, L.P.",2023,434.548643,,,,,,
-wsib: menlo ventures xi,"Menlo Ventures XI, L.P.",2011,55.194743,,,,,,
-wsib: new enterprise associates 12,"New Enterprise Associates 12, L.P.",2006,1.050761,,,,,,
-wsib: nordic capital fund xi,"Nordic Capital Fund XI, L.P.",2023,327.991019,,,,,,
-wsib: pag asia ii,"PAG Asia II, L.P.",2016,64.85755,,,,,,
-wsib: sequoia global growth fund iii - endurance partners,"Sequoia Global Growth Fund III - Endurance Partners, L.P.",2018,912.802588,,,,,,
-wsib: silver lake partners vii,"Silver Lake Partners VII, L.P.",2024,360.618112,,,,,,
-wsib: stone point fund viii,"Stone Point Fund VIII, L.P.",2020,326.113922,,,,,,
-wsib: tpg rise climate ii,"TPG Rise Climate II, L.P.",2025,126.570228,,,,,,
-wsib: the rise fund iii,"The Rise Fund III, L.P.",2023,303.105105,,,,,,
-wsib: warburg pincus china,"Warburg Pincus China, L.P.",2016,162.148755,,,,,,
-wsib: warburg pincus global growth 14,"Warburg Pincus Global Growth 14, L.P.",2022,666.081913,,,,,,
-wsib: warburg pincus global growth,"Warburg Pincus Global Growth, L.P.",2019,821.759955,,,,,,
+wsib: affinity asia pacific fund iv,"Affinity Asia Pacific Fund IV, L.P.",2013,83.54819,buyout,direct,asia,no,,
+wsib: bgh capital fund ii,BGH Capital Fund II,2024,48.977214,buyout,direct,asia,no,,"Mid-market buyout fund in Australia and New Zealand; Oceania labelled asia (Asia-Pacific), as usual in private equity."
+wsib: cdh fund iv,"CDH Fund IV, L.P.",2010,2.916216,buyout,direct,asia,no,,
+wsib: carlyle partners viii,"Carlyle Partners VIII, L.P.",2022,245.920003,buyout,direct,north_america,no,,
+wsib: fountainvest capital partners fund iv,"FountainVest Capital Partners Fund IV, L.P.",2021,119.466213,buyout,direct,asia,no,,
+wsib: fountainvest china growth capital fund ii,"FountainVest China Growth Capital Fund II, L.P.",2013,8.323431,growth,direct,asia,no,,
+wsib: kkr european fund iv,"KKR European Fund IV, L.P.",2015,128.482979,buyout,direct,europe,no,,
+wsib: menlo olympic fund i,"Menlo Olympic Fund I, L.P.",2023,434.548643,venture,?,north_america,no,,"Only a 2022 Form D found, filed with Menlo Ventures XVI; no stated strategy. Large NAV for a recent venture fund suggests a concentrated vehicle."
+wsib: menlo ventures xi,"Menlo Ventures XI, L.P.",2011,55.194743,venture,direct,north_america,no,,
+wsib: new enterprise associates 12,"New Enterprise Associates 12, L.P.",2006,1.050761,venture,direct,north_america,no,,
+wsib: nordic capital fund xi,"Nordic Capital Fund XI, L.P.",2023,327.991019,buyout,direct,europe,no,,
+wsib: pag asia ii,"PAG Asia II, L.P.",2016,64.85755,buyout,direct,asia,no,,
+wsib: sequoia global growth fund iii - endurance partners,"Sequoia Global Growth Fund III - Endurance Partners, L.P.",2018,912.802588,growth,direct,global,no,,"Sequoia's global growth series (US, China, India; a US/India annex exists). Closed-end fund, not the evergreen Sequoia Capital Fund."
+wsib: silver lake partners vii,"Silver Lake Partners VII, L.P.",2024,360.618112,buyout,direct,north_america,no,,
+wsib: stone point fund viii,"Stone Point Fund VIII, L.P.",2020,326.113922,buyout,direct,north_america,no,,
+wsib: tpg rise climate ii,"TPG Rise Climate II, L.P.",2025,126.570228,growth,direct,global,no,,"Main fund of TPG's climate platform (power, transport, industrials, services), with a Global South initiative. Mixes growth and control deals."
+wsib: the rise fund iii,"The Rise Fund III, L.P.",2023,303.105105,growth,direct,global,no,,TPG's third social impact flagship fund; invests across regions.
+wsib: warburg pincus china,"Warburg Pincus China, L.P.",2016,162.148755,growth,direct,asia,no,,
+wsib: warburg pincus global growth 14,"Warburg Pincus Global Growth 14, L.P.",2022,666.081913,growth,direct,global,no,,Warburg Pincus global flagship fund; growth investing worldwide.
+wsib: warburg pincus global growth,"Warburg Pincus Global Growth, L.P.",2019,821.759955,growth,direct,global,no,,Warburg Pincus global flagship fund (closed 2018); growth investing worldwide.
