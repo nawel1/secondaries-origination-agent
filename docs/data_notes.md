@@ -124,7 +124,7 @@
   by Hamilton Lane. Files: data/raw/wsib/wsib_YYYYQn.pdf. Only Q2 2026 is loaded
   (WSIB_PATHS in scripts/build_db.py); Q2 2024, Q2 2025 and Q4 2025 were only read as a test.
 - WSIB rows are in other_lp_positions, never in positions (OPERF). They show which OPERF funds
-  WSIB also holds; WSIB's own positions are scored too (score_lps), but the agent and the app do not use it yet.
+  WSIB also holds; WSIB's own positions are ranked when WSIB is chosen.
 - Seven pages: page 1 is text, pages 2 to 7 are one table ("Performance Summary By Strategy").
 - Columns: Investment Name, Initial Investment Date, Capital Committed, Paid-in Capital (A),
   Unfunded Commitment, Current Market Value (B), Capital Distributed (C), Total Value (B+C),
@@ -204,14 +204,25 @@ Same investment date and commitment before and after:
   nothing is invested yet and their NAV is zero.
 - A run uses the latest WSIB report dated on or before it.
 
-### "Also held by" in the app and the export
-- Information only: the score, the ranking and the agent do not use it.
-- Holdings are looked up when a run is displayed, not saved with it: an old run shows the
+### LPs in the app and the export
+- The sidebar chooses the LPs to rank in a new run: OPERF (default), WSIB or all. A broad mandate
+  can fill the merged top 10 with OPERF, whose allocation pressure is higher.
+- Decisions and notes are saved by run, LP and fund: the same fund at two LPs is two positions.
+  Runs saved before WSIB was ranked are OPERF runs.
+- "Other holders": the other LP holding the same fund, with its NAV. Information only: the score,
+  the ranking and the agent do not use it.
+- Holders are looked up when a run is displayed, not saved with it: an old run shows the
   current matches, and a later correction or WSIB report can change what it shows.
 - The WSIB report used is the latest one dated on or before the run's report date. If there is
-  none, the column is left out and a line says so.
+  none, a line says so.
 - The rows of one fund (second commitment, secondary purchase) are added up. The fund is shown
   only if the total NAV is positive, and marked if any row is a parallel vehicle.
+- The app table shortens fund names (no legal suffix, long names cut in the middle); the export
+  keeps the printed name.
+- "Source" opens the report PDF at the page of the position. Streamlit serves files only from
+  the folder static/ (enableStaticServing in .streamlit/config.toml), so the app copies the PDFs
+  of data/raw/operf and data/raw/wsib there when the server starts (publish_reports). The copies
+  are git-ignored, and anyone who can reach the app can open them: these reports are public.
 
 ## Extraction
 - OPERF is read by Claude (src/extract.py), WSIB by a parser (src/wsib.py): its table is regular

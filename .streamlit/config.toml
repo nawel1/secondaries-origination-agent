@@ -1,0 +1,3 @@
+[server]
+# Serves the folder static/ at app/static/: the source PDFs opened from the Source column.
+enableStaticServing = true

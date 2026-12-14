@@ -2,6 +2,7 @@
 
 Run from the project root:
     python -m scripts.run_agent "mandate text" [--as-of 2026-06-30] [--model MODEL]
+        [--lp OPERF WSIB]
 """
 
 import argparse
@@ -11,7 +12,7 @@ from pathlib import Path
 from src.agent import run_agent
 from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
-from src.report import ranking_markdown
+from src.report import lp_lines, ranking_markdown
 from src.runs import init_runs_db, save_run
 
 DB_PATH = Path("data/portfolio.db")
@@ -24,10 +25,13 @@ def main() -> None:
     parser.add_argument("--as-of", type=date.fromisoformat, help="Report date (default: latest).")
     parser.add_argument("--model", default=DEFAULT_MODEL,
                         help=f"Model for mandate parsing and the loop (default: {DEFAULT_MODEL}).")
+    parser.add_argument("--lp", nargs="+", choices=["OPERF", "WSIB"], default=["OPERF"],
+                        help="LPs whose positions are ranked (default: OPERF).")
     args = parser.parse_args()
 
     conn = connect_readonly(DB_PATH)
-    run = run_agent(args.mandate_text, make_client(), conn, model=args.model, as_of=args.as_of)
+    run = run_agent(args.mandate_text, make_client(), conn, model=args.model, as_of=args.as_of,
+                    lps=args.lp)
     conn.close()
 
     runs_conn = init_runs_db(RUNS_DB_PATH)
@@ -37,7 +41,7 @@ def main() -> None:
     print(f"status: {run.status}" + (f" ({run.error})" if run.error else ""))
     print(f"\n{run.answer}\n")
     if ranking := ranking_markdown(run):
-        print(f"{ranking}\n")
+        print("\n".join(lp_lines(run)) + f"\n\n{ranking}\n")
     cost = "n/a (no price)" if run.cost_usd is None else f"${run.cost_usd:.4f}"
     print(
         f"run {run.run_id} | as_of {run.as_of} | {run.model} | {run.n_model_calls} model calls, "

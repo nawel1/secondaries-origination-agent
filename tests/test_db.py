@@ -11,7 +11,7 @@ from src.db import (
     insert_fund_profile,
     insert_other_lp_position,
     insert_position,
-    read_other_holdings,
+    read_holdings,
     read_scoring_inputs,
     report_dates,
 )
@@ -178,7 +178,7 @@ def test_other_holdings_sum_rows_and_keep_positive_totals():
     _add_wsib(conn, "Fund E", 10.0, "fund e")
     conn.execute("DELETE FROM fund_matches WHERE fund_name = 'Fund E'")  # still to be matched
 
-    [wsib] = read_other_holdings(conn, date(2026, 6, 30))
+    _, wsib = read_holdings(conn, date(2026, 6, 30))
     assert (wsib["lp"], wsib["as_of"], wsib["unmatched"]) == ("WSIB", date(2026, 6, 30), 1)
     assert list(wsib["funds"]) == ["fund a"]
     fund = wsib["funds"]["fund a"]
@@ -198,10 +198,21 @@ def test_other_holdings_use_the_latest_report_up_to_the_run_date(run_date, repor
     conn = _db()
     _add_wsib(conn, "Fund A", 1.0, "fund a", as_of=date(2025, 12, 31))
     _add_wsib(conn, "Fund A", 2.0, "fund a", as_of=date(2026, 6, 30))
-    [wsib] = read_other_holdings(conn, run_date)
+    _, wsib = read_holdings(conn, run_date)
     assert wsib["as_of"] == report
     assert wsib["funds"].get("fund a", {}).get("nav_musd") == nav
 
 
 def test_other_holdings_without_another_lp():
-    assert read_other_holdings(_db(), date(2026, 6, 30)) == []
+    [operf] = read_holdings(_db(), date(2026, 6, 30))
+    assert (operf["lp"], operf["funds"]) == ("OPERF", {})
+
+
+def test_operf_holdings_leave_out_sold_and_empty_positions():
+    conn = _db()
+    for name, nav, sold in (("Fund A", 5.0, False), ("Fund B", 0.0, False), ("Fund C", 3.0, True)):
+        insert_position(conn, make_position(fund_name=name, nav_musd=nav, sold_secondary=sold), [])
+    [operf] = read_holdings(conn, date(2026, 6, 30))
+    assert list(operf["funds"]) == ["fund a"]
+    assert operf["funds"]["fund a"]["positions"][0]["source_file"] == "operf_pe_2026Q2.pdf"
+    assert read_holdings(conn, date(2026, 3, 31))[0]["funds"] == {}  # never a later report

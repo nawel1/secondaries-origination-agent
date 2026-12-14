@@ -6,17 +6,21 @@ from pathlib import Path
 import streamlit as st
 
 from src.agent import run_agent
-from src.db import connect_readonly, read_other_holdings, report_dates
+from src.db import connect_readonly, latest_lp_reports, read_holdings, report_dates
 from src.extract import make_client
+from src.ingest import publish_reports
 from src.report import (
     DECISION_LABELS,
+    SOURCE_LABEL_RE,
     changed_validations,
     coverage,
     criteria,
     export_markdown,
     global_note,
-    held_by_line,
+    holders_line,
+    lp_lines,
     plain,
+    position_key,
     ranked_table,
     shortlist_rows,
     split_reasons,
@@ -37,12 +41,19 @@ st.set_page_config(page_title="Secondaries origination agent", layout="wide")
 # Narrower side margins, to leave more room for the shortlist table.
 st.html("<style>.stMainBlockContainer {padding-left: 2rem; padding-right: 2rem;}</style>")
 
+@st.cache_resource  # once per server start
+def _publish_reports() -> int:
+    return publish_reports(Path("data/raw"), Path("static"))
+
+
+_publish_reports()
+
 # SQLite connections belong to one thread: open them for this rerun only.
 conn = connect_readonly(DB_PATH)  # read-only
 runs_conn = init_runs_db(RUNS_DB_PATH)  # writable
 
 
-def _save_edits(run_id: str, fund_keys: list[str]) -> None:
+def _save_edits(run_id: str, keys: list[tuple[str, str]]) -> None:
     """Table callback: store the decision and note of the rows that changed.
 
     Callbacks run before the next rerun, so they open their own connection.
@@ -50,23 +61,34 @@ def _save_edits(run_id: str, fund_keys: list[str]) -> None:
     edited_rows = st.session_state[f"shortlist_{run_id}"]["edited_rows"]
     with closing(init_runs_db(RUNS_DB_PATH)) as callback_conn:
         saved = get_validations(callback_conn, run_id)
-        for fund_key, decision, note in changed_validations(fund_keys, edited_rows, saved):
-            save_validation(callback_conn, run_id, fund_key, decision, note)
+        for (lp, fund_key), decision, note in changed_validations(keys, edited_rows, saved):
+            save_validation(callback_conn, run_id, lp, fund_key, decision, note)
 
 
 def _select_past_run() -> None:
     st.session_state.run_id = st.session_state.past_run
 
 
-# Sidebar: report date and past runs
+# Sidebar: report date, LPs to rank and past runs
 dates = report_dates(conn)
-as_of = st.sidebar.selectbox("Report date", dates, index=0)
+as_of = st.sidebar.selectbox("As of", dates, index=0)
+lp_reports = {"OPERF": as_of, **latest_lp_reports(conn, as_of)}
+LP_CHOICES = {**{lp: (lp,) for lp in lp_reports}, "All": tuple(lp_reports)}
+lps = LP_CHOICES[st.sidebar.radio(
+    "Positions to rank", LP_CHOICES, horizontal=True,
+    help="For a new run. Each LP is scored with its own allocation and portfolio. Broad "
+         "mandates can fill the top 10 with one LP: choose an LP to see its own best positions.",
+)]
+for lp in lps:
+    if lp_reports[lp] is None:
+        st.sidebar.warning(f"No {lp} report on or before {as_of}.")
 runs = {r["run_id"]: r for r in list_runs(runs_conn)}
 st.sidebar.selectbox(
     "Past runs",
     [None, *runs],
     format_func=lambda rid: "-" if rid is None else
-    f"{runs[rid]['started_at'][:16]} | {runs[rid]['status']} | {runs[rid]['mandate_text'][:40]}",
+    # To the second: Streamlit confuses two options with the same label.
+    f"{runs[rid]['started_at'][:19]} | {runs[rid]['status']} | {runs[rid]['mandate_text'][:40]}",
     key="past_run",
     on_change=_select_past_run,
 )
@@ -75,13 +97,13 @@ st.sidebar.selectbox(
 st.title("Secondaries origination agent")
 mandate_text = st.text_area("Buyer mandate", height=120)
 run_clicked = st.button("Run", type="primary")
-st.caption(plain("About $0.05 per run"))
+st.caption(plain("About $0.04 to $0.08 per run"))
 if run_clicked:
     if not mandate_text.strip():
         st.warning("Enter a mandate first.")
     else:
         with st.spinner("Running the agent..."):
-            run = run_agent(mandate_text, make_client(), conn, as_of=as_of)
+            run = run_agent(mandate_text, make_client(), conn, as_of=as_of, lps=lps)
             save_run(runs_conn, run)
         st.session_state.run_id = run.run_id
 
@@ -109,43 +131,54 @@ if run_id:
         st.markdown(note)
     if not_applied:
         st.warning(plain(f"**Not applied:** {' · '.join(not_applied)}"))
+    for line in lp_lines(run):
+        st.markdown(plain(line))
     shared, _ = split_reasons(rows)
     if shared:
         st.markdown(plain(f"**Context for all funds:** {'; '.join(shared)}"))
 
     # Shortlist
     # Looked up now, not saved with the run: the current matches also apply to old runs.
-    holdings = read_other_holdings(conn, run.as_of) if rows else []
+    holdings = read_holdings(conn, run.as_of) if rows else []
     if rows:
         table = shortlist_rows(rows, validations, holdings)
-        if line := held_by_line(rows, holdings, run.as_of, marker=True):
+        if line := holders_line(rows, holdings, run.as_of, marker=True):
             st.caption(plain(line))
         st.caption("Double-click a Decision or Note cell to edit. Changes are saved automatically.")
         st.data_editor(
             table,
             key=f"shortlist_{run_id}",
             on_change=_save_edits,
-            args=(run_id, [r["fund_key"] for r in rows]),
+            args=(run_id, [position_key(r) for r in rows]),
             hide_index=True,
             width="stretch",
             disabled=[c for c in table[0] if c not in ("Decision", "Note")],
             # Widths keep Decision and Note on screen on a laptop.
             column_config={
                 "#": st.column_config.NumberColumn(width=30),
-                "Fund": st.column_config.TextColumn(width=170),
-                "Region": st.column_config.TextColumn(width=98),
-                "Strategy": st.column_config.TextColumn(width=135),
-                "Vintage": st.column_config.NumberColumn(width=62, format="%d"),
+                "Fund": st.column_config.TextColumn(width=152),
+                "LP": st.column_config.TextColumn(width=54, help="Holder of the position"),
+                "Region": st.column_config.TextColumn(width=78),
+                "Strategy": st.column_config.TextColumn(width=105),
+                "Vint.": st.column_config.NumberColumn(
+                    width=50, format="%d", help="Vintage. For a fund only WSIB holds: year of its "
+                    "first investment, which can be a year later"),
                 "NAV $M": st.column_config.NumberColumn(width=62, format="%.1f"),
-                "Also held by": st.column_config.TextColumn(
-                    width=100, help="Other LP and its NAV in $M. * parallel vehicle"),
+                "Other holders": st.column_config.TextColumn(
+                    width=100, help="Other LP holding the same fund and its NAV in $M. "
+                    "* parallel vehicle"),
                 "TVPI": st.column_config.NumberColumn(
-                    width=55, format="%.2fx", help="Computed: (distributed + NAV) / contributed"),
+                    width=50, format="%.2fx", help="Computed: (distributed + NAV) / contributed"),
                 "Score": st.column_config.NumberColumn(
-                    width=55, format="%.2f", help="Likelihood of a sale, 0 to 1. Not a valuation."),
-                "Why": st.column_config.TextColumn(width=92),
-                "Source": st.column_config.TextColumn(
-                    width=88, help="Quarter and page of the OPERF report (operf_pe_<quarter>.pdf)"),
+                    width=52, format="%.2f", help="Likelihood of a sale, 0 to 1. Not a valuation."),
+                "Why": st.column_config.TextColumn(
+                    width=132, help="No successor: no later fund of this series is in the LP's "
+                    "portfolio. It may have stopped investing with this manager, which can make "
+                    "a sale more likely."),
+                "Source": st.column_config.LinkColumn(
+                    width=76, display_text=SOURCE_LABEL_RE,
+                    help="Report and page of this LP's position (OPERF or WSIB PDF); click to "
+                    "open it."),
                 "Decision": st.column_config.SelectboxColumn(
                     "Decision ▾", width=105, help="Double-click to choose keep or drop",
                     options=list(DECISION_LABELS.values()), required=True),

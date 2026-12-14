@@ -1,12 +1,14 @@
 """Views of a saved agent run, built only from its trace (never from the answer text).
 
-Exception: what other LPs hold (read_other_holdings) is looked up when the run is displayed.
+Exception: what other LPs hold (read_holdings) is looked up when the run is displayed.
 """
 
+import re
 from datetime import date
+from urllib.parse import quote
 
 from src.agent import AgentRun
-from src.matching import name_tokens
+from src.matching import LEGAL_RE, name_tokens
 from src.schemas import Mandate
 
 POSITION_FIELDS = ["manager", "region", "strategy", "vehicle_type", "is_evergreen", "vintage",
@@ -14,6 +16,24 @@ POSITION_FIELDS = ["manager", "region", "strategy", "vehicle_type", "is_evergree
 # Vehicle types worth showing: "direct" is the default.
 VEHICLE_LABELS = {"co_investment": "co-invest", "fund_of_funds": "fund of funds",
                   "secondaries": "secondaries"}
+SHORT_VEHICLES = {**VEHICLE_LABELS, "co_investment": "co-inv.", "fund_of_funds": "FoF"}
+ALLOCATION_REASON = "PE allocation "
+# Reasons of src/scoring.py as shown in the app table; the export keeps the full text.
+SHORT_REASONS = {"no successor fund of the series in the portfolio": "no successor",
+                 "evergreen fund": "evergreen"}
+UNTESTED = ("The score was checked against OPERF's past sales only. WSIB does not mark sold funds, "
+            "so its ranking could not be tested.")
+# Width of a letter in the app table, in pixels (Source Sans, 14 px); 7 for the others.
+LETTER_WIDTH = {c: width for width, letters in {
+    3: " ij.,'·", 4: "lIf()-", 5: "tr", 6: "szxc", 8: "AhunbdpqPRCKBTZo", 9: "&DGUNHOQ",
+    10: "wM", 12: "mW", 13: "…"}.items() for c in letters}
+NAME_WIDTH = 137  # pixels of text that fit in the Fund column
+MIN_HEAD = 44  # pixels kept for the start of a name cut in the middle
+CORRECTED, CORRECTED_SHORT = " (corrected)", " (corr.)"
+COMMON_WORDS = {"Fund", "Partners", "Partnership", "Capital", "L.P."}
+FUND_NUMBER_RE = re.compile(r"(?:[IVX]+|\d+)[a-z]?(?:-\w+)?")
+# Text shown for a source_link (the label is its query string).
+SOURCE_LABEL_RE = r"\?(.*)#page="
 # Stored decision -> label shown in the app.
 DECISION_LABELS = {"undecided": "undecided", "shortlist": "keep", "reject": "drop"}
 
@@ -23,12 +43,12 @@ def _region(region: str | None) -> str:
     return (region or "").replace("_", " ").title()
 
 
-def strategy_label(fund: dict) -> str:
+def strategy_label(fund: dict, vehicles: dict[str, str] = VEHICLE_LABELS) -> str:
     """E.g. "Buyout", "Buyout · co-invest", "Growth · evergreen"; empty if not recorded."""
     if not fund.get("strategy"):
         return ""
     parts = [fund["strategy"].capitalize()]
-    if vehicle := VEHICLE_LABELS.get(fund.get("vehicle_type")):
+    if vehicle := vehicles.get(fund.get("vehicle_type")):
         parts.append(vehicle)
     if fund.get("is_evergreen"):
         parts.append("evergreen")
@@ -84,7 +104,8 @@ def ranked_table(run: AgentRun) -> list[dict]:
     """
     outputs = [s.output for s in run.steps if s.name == "score_positions" and s.error is None]
     if outputs and isinstance(outputs[-1], dict):
-        return [{"rank": i, **fund} for i, fund in enumerate(outputs[-1]["funds"], 1)]
+        # Runs saved before WSIB was ranked have no lp.
+        return [{"rank": i, "lp": "OPERF", **fund} for i, fund in enumerate(outputs[-1]["funds"], 1)]
     return _ranked_table_v1(run)
 
 
@@ -110,7 +131,7 @@ def _ranked_table_v1(run: AgentRun) -> list[dict]:
             "corrected_fields": position.get("corrected_fields", []),
         })
     rows.sort(key=lambda r: (-r["score"], -(r["nav_musd"] or 0), r["fund_key"]))
-    return [{"rank": i, **r} for i, r in enumerate(rows, 1)]
+    return [{"rank": i, "lp": "OPERF", **r} for i, r in enumerate(rows, 1)]
 
 
 def candidate_total(run: AgentRun) -> int | None:
@@ -140,76 +161,164 @@ def coverage(run: AgentRun) -> str:
 def split_reasons(rows: list[dict]) -> tuple[list[str], list[list[str]]]:
     """(reasons identical across all funds, the other reasons of each fund).
 
-    With a single fund nothing is shared: its reasons all stay with it.
+    The allocation is left out: it belongs to the LP and is shown by lp_lines. With a single
+    fund nothing is shared: its reasons all stay with it.
     """
+    reasons = [[x for x in r["reasons"] if not x.startswith(ALLOCATION_REASON)] for r in rows]
     if len(rows) < 2:
-        return [], [list(r["reasons"]) for r in rows]
-    shared = [x for x in rows[0]["reasons"] if all(x in r["reasons"] for r in rows)]
-    return shared, [[x for x in r["reasons"] if x not in shared] for r in rows]
+        return [], reasons
+    shared = [x for x in reasons[0] if all(x in other for other in reasons)]
+    return shared, [[x for x in own if x not in shared] for own in reasons]
+
+
+def short_reason(reason: str) -> str:
+    """"15 years old" -> "15 yrs", "no successor fund of ..." -> "no successor"."""
+    return SHORT_REASONS.get(reason) or re.sub(r"^(\d+) years old$", r"\1 yrs", reason)
+
+
+def lp_lines(run: AgentRun) -> list[str]:
+    """One line per LP of the run: report, candidates, private equity allocation."""
+    outputs = [s.output for s in run.steps if s.name == "score_positions" and s.error is None]
+    lps = outputs[-1].get("lps") if outputs and isinstance(outputs[-1], dict) else None
+    if lps is None:  # run saved before WSIB was ranked: the allocation is in the reasons
+        return [f"OPERF: report {run.as_of} · private equity {x.removeprefix(ALLOCATION_REASON)}"
+                for r in ranked_table(run)[:1] for x in r["reasons"]
+                if x.startswith(ALLOCATION_REASON)]
+    lines = []
+    for lp in lps:
+        if lp["report_date"] is None:
+            lines.append(f"{lp['lp']}: no report on or before {run.as_of}, not ranked")
+            continue
+        note = f" ({lp['pe_target_note']})" if lp["pe_target_note"] else " target"
+        lines.append(f"{lp['lp']}: report {lp['report_date']} · {lp['candidates']} candidates · "
+                     f"private equity {lp['pe_allocation_pct']:.1f}% vs {lp['pe_target_pct']:.1f}%"
+                     f"{note}")
+    if any(lp["lp"] != "OPERF" and lp["report_date"] for lp in lps):
+        lines.append(UNTESTED)
+    return lines
 
 
 def _short_source(fund: dict) -> str:
-    """'operf_pe_2026Q2.pdf', 7 -> '2026Q2 p.7', to keep the app table narrow."""
+    """'operf_pe_2026Q2.pdf', 7 -> '26Q2 p.7', to keep the app table narrow."""
     if not fund["source_file"]:
         return ""
-    quarter = fund["source_file"].removeprefix("operf_pe_").removesuffix(".pdf")
-    return f"{quarter} p.{fund['source_page']}"
+    quarter = fund["source_file"].removesuffix(".pdf").split("_")[-1]
+    return f"{quarter[2:]} p.{fund['source_page']}"
+
+
+def source_link(fund: dict) -> str:
+    """Link to the page of the report PDF in the app's static folder (publish_reports).
+
+    The address is relative, so that it also works under another base path. The short label goes
+    in the query string, which the server ignores: the app shows it as the text of the link.
+    """
+    if not fund["source_file"]:
+        return ""
+    folder = fund["source_file"].split("_")[0]
+    page = str(fund["source_page"]).split(",")[0]  # first page of a position on several pages
+    return (f"app/static/{folder}/{fund['source_file']}?{quote(_short_source(fund))}"
+            f"#page={page}")
+
+
+def _width(text: str) -> int:
+    """Width on screen, in pixels."""
+    return sum(LETTER_WIDTH.get(c, 7) for c in text)
+
+
+def _cut(text: str, room: int) -> str:
+    """Start of text that fits in room, with an ellipsis."""
+    while text and _width(text + "…") > room:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def short_name(name: str, room: int = NAME_WIDTH) -> str:
+    """Name without its legal suffix; a long one is cut in the middle to keep the fund number.
+
+    E.g. "Affinity Asia Pacific Fund IV, L.P." -> "Affinity Asia P… Fund IV".
+    """
+    name = re.sub(LEGAL_RE.pattern, "", name, flags=re.IGNORECASE).strip()
+    if _width(name) <= room:
+        return name
+    words = name.split()
+    number = next((i for i in range(len(words) - 1, 0, -1) if FUND_NUMBER_RE.fullmatch(words[i])),
+                  None)
+    if number and number < len(words) - 1 and len(_cut(name, room)) > len(
+            " ".join(words[:number + 1])):
+        return _cut(name, room)  # "Genstar VIII Oppor…": the number is in the part kept
+    # The end to keep: from the number ("III-B"), or the last word.
+    start = number or len(words) - 1
+    if _width(" ".join(words[start:])) > room - MIN_HEAD:
+        start = len(words) - 2  # "Series A"
+    # With the word before it when it is short ("Fund IV") or tells two programs apart.
+    longer = _width(" ".join(words[start - 1:]))
+    if start > 1 and longer <= (room // 2 - 8 if words[start - 1] in COMMON_WORDS
+                                else room - MIN_HEAD):
+        start -= 1
+    tail = " ".join(words[start:])
+    return f"{_cut(name, max(room - _width(' ' + tail), MIN_HEAD))} {tail}"
 
 
 def fund_label(fund: dict) -> str:
-    """Fund name, with the manager when the name does not contain its first word.
+    """Short fund name, with the manager when the name does not contain its first word.
 
-    The "(corrected)" marker comes before the manager, so that a cut-off cell keeps it.
+    The "(corrected)" marker comes before the manager, so that a cut-off cell keeps it; it is
+    "(corr.)" after a long name.
     E.g. "KKR Asian Fund III", "NOAL (corrected) · BRG (formerly Novalpina Capital)".
     """
     name, manager = fund["fund_name"], fund["manager"]
-    label = name + (" (corrected)" if fund["corrected_fields"] else "")
+    label = short_name(name)
+    if fund["corrected_fields"]:
+        fits = _width(label + CORRECTED) <= NAME_WIDTH
+        label = (label + CORRECTED if fits else
+                 short_name(name, NAME_WIDTH - _width(CORRECTED_SHORT)) + CORRECTED_SHORT)
     if not manager or manager == "Unknown" or name_tokens(manager)[0] in name_tokens(name):
         return label
     return f"{label} · {manager}"
 
 
-def held_by_line(rows: list[dict], holdings: list[dict], run_date: date,
+def _other_holders(row: dict, holdings: list[dict]) -> list[tuple[dict, dict, bool]]:
+    """(LP entry of holdings, its fund, parallel vehicle) for each other LP holding the fund."""
+    own = next((h["funds"].get(row["fund_key"]) for h in holdings if h["lp"] == row["lp"]), None)
+    return [(h, fund, fund["parallel"] or bool(own and own["parallel"])) for h in holdings
+            if h["lp"] != row["lp"] and (fund := h["funds"].get(row["fund_key"]))]
+
+
+def _holders_to_show(rows: list[dict], holdings: list[dict]) -> list[dict]:
+    """LPs that can be another holder of one of the rows."""
+    return [h for h in holdings if any(r["lp"] != h["lp"] for r in rows)]
+
+
+def holders_line(rows: list[dict], holdings: list[dict], run_date: date,
                  marker: bool = False) -> str:
-    """Which other LPs hold the funds of rows, and from which report.
-
-    marker: explain the "*" of the app table.
-    """
-    parts = []
-    for h in holdings:
-        lp = h["lp"]
-        if h["as_of"] is None:
-            parts.append(f"no {lp} report on or before {run_date}.")
-            continue
-        n = sum(r["fund_key"] in h["funds"] for r in rows)
-        parts.append(f"{lp} (report {h['as_of']}) holds {n} of these {len(rows)} funds. "
-                     f"{lp}'s NAV in $M. Blank: no current {lp} position found.")
-        if h["unmatched"]:
-            parts.append(f"{h['unmatched']} {lp} funds are not matched yet.")
-    if not parts:
-        return ""
-    if marker and any(h["funds"].get(r["fund_key"], {}).get("parallel")
-                      for h in holdings for r in rows):
-        parts.append("* parallel vehicle of the same fund.")
-    return "Also held by: " + " ".join(parts)
+    """Explains the "Other holders" column. marker: explain the "*" of the app table."""
+    others = _holders_to_show(rows, holdings)
+    reports = [f"{h['lp']} (report {h['as_of']})" for h in others if h["as_of"]]
+    parts = [f"no {h['lp']} report on or before {run_date}." for h in others if not h["as_of"]]
+    if reports:
+        held = [_other_holders(r, holdings) for r in rows]
+        parts.append(f"{sum(map(bool, held))} of these {len(rows)} positions are also held by "
+                     f"{' or '.join(reports)}. NAV in $M. Blank: no current position found.")
+        parts += [f"{h['unmatched']} {h['lp']} funds are not matched yet."
+                  for h in others if h["unmatched"]]
+        if marker and any(parallel for x in held for _, _, parallel in x):
+            parts.append("* parallel vehicle of the same fund.")
+    return "Other holders: " + " ".join(parts) if parts else ""
 
 
-def _held_by(fund_key: str, holdings: list[dict]) -> str:
+def _holders(row: dict, holdings: list[dict]) -> str:
     """Short cell for the app: "WSIB 396.3", "WSIB 474.8*" for a parallel vehicle."""
-    return "; ".join(
-        f"{h['lp']} {fund['nav_musd']:,.1f}{'*' if fund['parallel'] else ''}"
-        for h in holdings if (fund := h["funds"].get(fund_key)))
+    return "; ".join(f"{h['lp']} {fund['nav_musd']:,.1f}{'*' if parallel else ''}"
+                     for h, fund, parallel in _other_holders(row, holdings))
 
 
-def _held_by_full(fund_key: str, holdings: list[dict]) -> str:
+def _holders_full(row: dict, holdings: list[dict]) -> str:
     """Export cell: NAV, report date, parallel vehicle, number of positions, sources."""
     cells = []
-    for h in holdings:
-        if not (fund := h["funds"].get(fund_key)):
-            continue
+    for h, fund, parallel in _other_holders(row, holdings):
         positions = fund["positions"]
         parts = [f"{h['lp']} ${fund['nav_musd']:,.1f}M at {h['as_of']}"]
-        if fund["parallel"]:
+        if parallel:
             parts.append(f"parallel vehicle ({'; '.join(p['fund_name'] for p in positions)})")
         if len(positions) > 1:
             parts.append(f"{len(positions)} positions")
@@ -218,29 +327,35 @@ def _held_by_full(fund_key: str, holdings: list[dict]) -> str:
     return "; ".join(cells)
 
 
-def shortlist_rows(rows: list[dict], validations: dict[str, dict],
+def position_key(row: dict) -> tuple[str, str]:
+    """Key of a decision: the same fund at two LPs is two positions."""
+    return row["lp"], row["fund_key"]
+
+
+def shortlist_rows(rows: list[dict], validations: dict[tuple[str, str], dict],
                    holdings: list[dict] = ()) -> list[dict]:
     """ranked_table rows as shown in the app, with the saved decision and note.
 
-    "Also held by" is there only if another LP has a report on or before the run's date.
+    "Other holders" is there only if another LP has a report on or before the run's date.
     """
-    show_held = any(h["as_of"] for h in holdings)
+    show_holders = any(h["as_of"] for h in _holders_to_show(rows, holdings))
     _, own_reasons = split_reasons(rows)
     out = []
     for r, reasons in zip(rows, own_reasons, strict=True):
-        saved = validations.get(r["fund_key"], {"decision": "undecided", "note": ""})
+        saved = validations.get(position_key(r), {"decision": "undecided", "note": ""})
         out.append({
             "#": r["rank"],
             "Fund": fund_label(r),
-            "Region": _region(r["region"]),
-            "Strategy": strategy_label(r),
-            "Vintage": r["vintage"],
+            "LP": r["lp"],
+            "Region": _region(r["region"]).replace("North ", "N. ").replace("Latin ", "L. "),
+            "Strategy": strategy_label({**r, "is_evergreen": False}, SHORT_VEHICLES),
+            "Vint.": r["vintage"],
             "NAV $M": r["nav_musd"],
-            **({"Also held by": _held_by(r["fund_key"], holdings)} if show_held else {}),
+            **({"Other holders": _holders(r, holdings)} if show_holders else {}),
             "TVPI": r["tvpi_computed"],
             "Score": r["score"],
-            "Why": "; ".join(reasons),
-            "Source": _short_source(r),
+            "Why": "; ".join(map(short_reason, reasons)),
+            "Source": source_link(r),
             "Decision": DECISION_LABELS[saved["decision"]],
             "Note": saved["note"],
         })
@@ -248,16 +363,17 @@ def shortlist_rows(rows: list[dict], validations: dict[str, dict],
 
 
 def changed_validations(
-    fund_keys: list[str], edited_rows: dict[int, dict], validations: dict[str, dict]
-) -> list[tuple[str, str, str]]:
-    """(fund_key, decision, note) of the edited rows that differ from what is saved.
+    keys: list[tuple[str, str]], edited_rows: dict[int, dict],
+    validations: dict[tuple[str, str], dict],
+) -> list[tuple[tuple[str, str], str, str]]:
+    """(position_key, decision, note) of the edited rows that differ from what is saved.
 
     edited_rows holds every edit since the table was opened: {row index: {column: value}}.
     """
     stored = {label: decision for decision, label in DECISION_LABELS.items()}
     changed = []
     for i, edit in edited_rows.items():
-        key = fund_keys[int(i)]
+        key = keys[int(i)]
         saved = validations.get(key, {"decision": "undecided", "note": ""})
         decision = stored[edit["Decision"]] if edit.get("Decision") else saved["decision"]
         note = (edit["Note"] or "") if "Note" in edit else saved["note"]
@@ -276,8 +392,8 @@ def _cell(text: object) -> str:
     return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
-RANKING_COLUMNS = ["#", "Fund", "Manager", "Region", "Strategy", "Vintage", "NAV ($M)", "TVPI",
-                   "Score", "Reasons", "Source"]
+RANKING_COLUMNS = ["#", "Fund", "LP", "Manager", "Region", "Strategy", "Vintage", "NAV ($M)",
+                   "TVPI", "Score", "Reasons", "Source"]
 
 
 def _ranking_cells(r: dict) -> list:
@@ -288,8 +404,9 @@ def _ranking_cells(r: dict) -> list:
     source = f"{r['source_file']} p.{r['source_page']}" if r["source_file"] else ""
     nav = f"{r['nav_musd']:.1f}" if r["nav_musd"] is not None else ""
     tvpi = f"{r['tvpi_computed']:.2f}x" if r["tvpi_computed"] is not None else ""
-    return [r["rank"], name, r["manager"] or "", _region(r["region"]), strategy_label(r),
-            r["vintage"], nav, tvpi, f"{r['score']:.2f}", "; ".join(r["reasons"]), source]
+    first = " (first investment)" if r.get("vintage_source") == "first_investment" else ""
+    return [r["rank"], name, r["lp"], r["manager"] or "", _region(r["region"]),
+            strategy_label(r), f"{r['vintage']}{first}", nav, tvpi, f"{r['score']:.2f}", "; ".join(r["reasons"]), source]
 
 
 def _table(columns: list[str], rows: list[list]) -> list[str]:
@@ -307,7 +424,7 @@ def ranking_markdown(run: AgentRun) -> str:
     return "\n".join(_table(RANKING_COLUMNS, rows)) if rows else ""
 
 
-def export_markdown(run: AgentRun, validations: dict[str, dict],
+def export_markdown(run: AgentRun, validations: dict[tuple[str, str], dict],
                     holdings: list[dict] = ()) -> str:
     """Shortlist of the run as Markdown, for sharing."""
     applied, not_applied = criteria(run.mandate)
@@ -318,20 +435,22 @@ def export_markdown(run: AgentRun, validations: dict[str, dict],
         lines += [note, ""]
     lines += ["## Criteria not applied", ""] + [f"- {c}" for c in not_applied or ["none"]] + [""]
 
+    if context := lp_lines(run):
+        lines += ["## LPs ranked", ""] + [f"- {c}" for c in context] + [""]
+
     lines += ["## Shortlisted funds", ""]
     shortlisted = [
         r for r in ranked_table(run)
-        if validations.get(r["fund_key"], {}).get("decision") == "shortlist"
+        if validations.get(position_key(r), {}).get("decision") == "shortlist"
     ]
     if shortlisted:
-        if line := held_by_line(shortlisted, holdings, run.as_of):
+        if line := holders_line(shortlisted, holdings, run.as_of):
             lines += [line, ""]
-        show_held = any(h["as_of"] for h in holdings)
+        show = any(h["as_of"] for h in _holders_to_show(shortlisted, holdings))
         lines += _table(
-            [*RANKING_COLUMNS, *(["Also held by"] if show_held else []), "Note"],
-            [[*_ranking_cells(r),
-              *([_held_by_full(r["fund_key"], holdings)] if show_held else []),
-              validations[r["fund_key"]]["note"]] for r in shortlisted],
+            [*RANKING_COLUMNS, *(["Other holders"] if show else []), "Note"],
+            [[*_ranking_cells(r), *([_holders_full(r, holdings)] if show else []),
+              validations[position_key(r)]["note"]] for r in shortlisted],
         )
     else:
         lines.append("No fund shortlisted.")

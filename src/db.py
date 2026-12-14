@@ -352,8 +352,9 @@ def read_other_lp_funds(conn: sqlite3.Connection, as_of: date) -> list[dict]:
     return funds
 
 
-def read_other_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
-    """What each other LP holds, from its latest report dated as_of or earlier.
+def read_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
+    """What each LP holds: OPERF at as_of, another LP from its latest report dated as_of or
+    earlier.
 
     One item per LP: {"lp", "as_of", "unmatched", "funds"}. as_of is None when every report is
     later. unmatched counts the funds with no row in fund_matches. funds: {OPERF fund_key:
@@ -361,7 +362,12 @@ def read_other_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
     it is positive; parallel is True if any row is a parallel vehicle.
     """
     conn.row_factory = sqlite3.Row
-    holdings = []
+    operf = {
+        r["fund_key"]: {"nav_musd": r["nav_musd"], "parallel": False, "positions": [
+            {k: r[k] for k in ("fund_name", "source_file", "source_page")}]}
+        for r in conn.execute("SELECT * FROM positions WHERE as_of = ? AND nav_musd > 0 "
+                              "AND sold_secondary = 0", (as_of.isoformat(),))}
+    holdings = [{"lp": "OPERF", "as_of": as_of, "unmatched": 0, "funds": operf}]
     for lp, report in latest_lp_reports(conn, as_of).items():
         rows = conn.execute(
             "SELECT o.fund_name, o.nav_musd, o.source_file, o.source_page, "

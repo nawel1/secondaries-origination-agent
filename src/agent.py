@@ -21,6 +21,7 @@ from src.tools import (
     OPERF_ONLY,
     ManagerHistoryInput,
     get_manager_history,
+    lp_reports,
     score_positions,
 )
 
@@ -43,6 +44,9 @@ NO_CANDIDATE_ANSWER = (
     f"No matching candidate: no unsold position with a NAV of at least ${MIN_NAV_MUSD:g}M "
     "meets the criteria applied."
 )
+
+
+NO_REPORT_ANSWER = "No report of {lps} on or before {as_of}: nothing to rank."
 
 
 class AgentStep(BaseModel):
@@ -189,6 +193,11 @@ def run_agent(
         run.input_tokens += usage.input_tokens
         run.output_tokens += usage.output_tokens
 
+    run_date = as_of or latest_report_date(conn)
+    if not any(lp_reports(conn, run_date)[lp] for lp in lps):  # before any paid call
+        run.as_of = run_date
+        run.answer = NO_REPORT_ANSWER.format(lps=" or ".join(lps), as_of=run_date)
+        return _finish(run, model, prices, start)
     try:
         run.mandate, usage = parse_mandate(mandate_text, client, model)
         add_usage(usage)
@@ -197,7 +206,7 @@ def run_agent(
             run.status = "no_criteria"
             run.answer = no_criteria_answer(run.mandate)
             return _finish(run, model, prices, start)
-        run.as_of = as_of or latest_report_date(conn)
+        run.as_of = run_date
         ranking = _rank(conn, run.mandate, run.as_of, lps)
         run.steps.append(ranking)
         if ranking.error:

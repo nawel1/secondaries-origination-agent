@@ -176,8 +176,8 @@ def test_table_and_export_read_the_ranking_step(conn):
     run = _run(FakeClient(BUYOUT, [_response([_text("Done.")], "end_turn")]), conn)
     [row] = ranked_table(run)
     assert (row["rank"], row["fund_key"]) == (1, "advent international gpe x")
-    saved = {"advent international gpe x": {"decision": "shortlist", "note": "call"}}
-    assert "| 1 | Advent International GPE X | Advent International |" in export_markdown(run, saved)
+    saved = {("OPERF", "advent international gpe x"): {"decision": "shortlist", "note": "call"}}
+    assert "| 1 | Advent International GPE X | OPERF | Advent International |" in export_markdown(run, saved)
 
 
 @pytest.mark.parametrize(("tool", "tool_input", "message"), [
@@ -333,3 +333,11 @@ def test_chosen_lps_reach_the_ranking_and_the_manager_history(conn, monkeypatch)
     assert run.steps[0].input["lps"] == ["OPERF"]
     assert run.steps[0].output["funds"][0]["lp"] == "OPERF"
     assert seen == [(("OPERF",), date(2026, 6, 30))]
+
+
+def test_no_report_of_the_chosen_lp_ends_the_run_before_any_call(conn, monkeypatch):
+    monkeypatch.setattr("src.agent.lp_reports", lambda conn, as_of: {"OPERF": as_of, "WSIB": None})
+    client = FakeClient(BUYOUT, [])
+    run = _run(client, conn, lps=("WSIB",))
+    assert (run.status, run.steps, run.input_tokens) == ("ok", [], 0)
+    assert run.answer == "No report of WSIB on or before 2026-06-30: nothing to rank."

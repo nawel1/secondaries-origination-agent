@@ -1,10 +1,13 @@
+import re
 from datetime import UTC, date, datetime
+from urllib.parse import unquote
 
 import pytest
 
 from src.agent import AgentRun, AgentStep
 from src.report import (
     DECISION_LABELS,
+    SOURCE_LABEL_RE,
     candidate_total,
     changed_validations,
     coverage,
@@ -12,11 +15,15 @@ from src.report import (
     export_markdown,
     fund_label,
     global_note,
-    held_by_line,
+    holders_line,
+    lp_lines,
     plain,
     ranked_table,
     ranking_markdown,
+    short_name,
+    short_reason,
     shortlist_rows,
+    source_link,
     split_reasons,
     strategy_label,
 )
@@ -135,8 +142,8 @@ def test_ranked_table_uses_only_the_last_successful_ranking(tmp_path):
         (1, "fund c", "Manager fund c"), (2, "fund b", "Manager fund b")
     ]
     assert rows[0]["corrected_fields"] == ["series"]
-    report = export_markdown(run, {"fund c": {"decision": "shortlist", "note": "call"}})
-    assert "| 1 | Fund C (series corrected by hand) | Manager fund c |" in report
+    report = export_markdown(run, {("OPERF", "fund c"): {"decision": "shortlist", "note": "call"}})
+    assert "| 1 | Fund C (series corrected by hand) | OPERF | Manager fund c |" in report
     assert "operf_pe_2026Q2.pdf p.2" in report
 
 
@@ -197,9 +204,9 @@ def test_latin_america_label_and_old_runs_with_region_other(tmp_path):
 
 def test_export_markdown_with_shortlisted_funds():
     validations = {
-        "fund a": {"decision": "shortlist", "note": "call GP | ask for discount"},
-        "fund b": {"decision": "reject", "note": "too large"},
-        "fund c": {"decision": "shortlist", "note": ""},
+        ("OPERF", "fund a"): {"decision": "shortlist", "note": "call GP | ask for discount"},
+        ("OPERF", "fund b"): {"decision": "reject", "note": "too large"},
+        ("OPERF", "fund c"): {"decision": "shortlist", "note": ""},
     }
     md = export_markdown(SCORED_RUN, validations)
 
@@ -217,10 +224,10 @@ def test_export_markdown_with_shortlisted_funds():
 def test_ranking_markdown_lists_every_ranked_fund():
     lines = ranking_markdown(SCORED_RUN).splitlines()
     assert lines[0] == (
-        "| # | Fund | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score | Reasons "
+        "| # | Fund | LP | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score | Reasons "
         "| Source |"
     )
-    assert lines[2].startswith("| 1 | Fund C | Manager fund c | North America |  | 2014 | 20.0 | 1.50x | 0.90 | 12 years old;")
+    assert lines[2].startswith("| 1 | Fund C | OPERF | Manager fund c | North America |  | 2014 | 20.0 | 1.50x | 0.90 | 12 years old;")
     assert lines[4].endswith("| operf_pe_2026Q2.pdf p.2 |")
     assert len(lines) == 5
     assert ranking_markdown(NO_MATCH_RUN) == ""
@@ -254,14 +261,14 @@ def test_split_reasons_moves_only_reasons_shared_by_every_fund():
         ["11 years old", ALLOCATION],
         ["12 years old", NO_SUCCESSOR, ALLOCATION],
     ))
-    assert shared == [ALLOCATION]
+    assert shared == []  # the allocation belongs to the LP: see lp_lines
     assert own == [["12 years old", NO_SUCCESSOR], ["11 years old"], ["12 years old", NO_SUCCESSOR]]
 
 
 def test_split_reasons_several_shared_keep_their_order():
     shared, own = split_reasons(_reasons(
         ["12 years old", NO_SUCCESSOR, ALLOCATION], ["11 years old", NO_SUCCESSOR, ALLOCATION]))
-    assert shared == [NO_SUCCESSOR, ALLOCATION]
+    assert shared == [NO_SUCCESSOR]
     assert own == [["12 years old"], ["11 years old"]]
 
 
@@ -280,24 +287,24 @@ def _new_run() -> AgentRun:
 
 
 def test_shortlist_rows_new_run():
-    saved = {"fund b": {"decision": "shortlist", "note": "call GP"}}
+    saved = {("OPERF", "fund b"): {"decision": "shortlist", "note": "call GP"}}
     first, second = shortlist_rows(ranked_table(_new_run()), saved)
     assert first == {
-        "#": 1, "Fund": "Fund C (corrected) · Manager fund c",
-        "Region": "North America", "Strategy": "", "Vintage": 2014, "NAV $M": 20.0, "TVPI": 1.5, "Score": 0.9,
-        "Why": "12 years old", "Source": "2026Q2 p.2",
+        "#": 1, "Fund": "Fund C (corrected) · Manager fund c", "LP": "OPERF",
+        "Region": "N. America", "Strategy": "", "Vint.": 2014, "NAV $M": 20.0, "TVPI": 1.5,
+        "Score": 0.9, "Why": "12 yrs", "Source": "app/static/operf/operf_pe_2026Q2.pdf?26Q2%20p.2#page=2",
         "Decision": "undecided", "Note": "",
     }
-    assert (second["Fund"], second["Why"]) == ("Fund B · Manager fund b", "9 years old")
+    assert (second["Fund"], second["Why"]) == ("Fund B · Manager fund b", "9 yrs")
     assert (second["Decision"], second["Note"]) == ("keep", "call GP")
 
 
 def test_shortlist_rows_old_run_takes_details_from_the_search():
-    rows = shortlist_rows(ranked_table(SCORED_RUN), {"fund a": {"decision": "reject", "note": ""}})
+    rows = shortlist_rows(ranked_table(SCORED_RUN), {("OPERF", "fund a"): {"decision": "reject", "note": ""}})
     assert [(r["#"], r["Fund"], r["Region"], r["Decision"]) for r in rows] == [
-        (1, "Fund C · Manager fund c", "North America", "undecided"),
-        (2, "Fund B · Manager fund b", "North America", "undecided"),
-        (3, "Fund A (corrected) · Manager fund a", "North America", "drop"),
+        (1, "Fund C · Manager fund c", "N. America", "undecided"),
+        (2, "Fund B · Manager fund b", "N. America", "undecided"),
+        (3, "Fund A (corrected) · Manager fund a", "N. America", "drop"),
     ]
 
 
@@ -307,7 +314,7 @@ def test_shortlist_rows_old_run_takes_details_from_the_search():
     ("WLR Recovery Fund V", "WL Ross & Co.", "WLR Recovery Fund V · WL Ross & Co."),
     ("KKR Asian Fund III", "KKR", "KKR Asian Fund III"),
     ("Apax VIII USD", "Apax Partners", "Apax VIII USD"),
-    ("Riverside Europe Fund IV", "The Riverside Company", "Riverside Europe Fund IV"),
+    ("Riverside Fund IV", "The Riverside Company", "Riverside Fund IV"),
     ("Asia Pacific Trust", "Unknown", "Asia Pacific Trust"),
     ("Fund A", None, "Fund A"),  # old run, no data
 ])
@@ -316,10 +323,53 @@ def test_fund_label_adds_the_manager_only_when_the_name_lacks_it(name, manager, 
     assert fund_label(fund) == label
 
 
+@pytest.mark.parametrize(("name", "short"), [
+    ("Permira V, L.P.", "Permira V"),
+    ("GTCR Fund XIV LP", "GTCR Fund XIV"),
+    ("Fund X L.P.", "Fund X"),
+    ("KKR Asian Fund III", "KKR Asian Fund III"),
+    ("Affinity Asia Pacific Fund IV, L.P.", "Affinity Asia… Fund IV"),
+    ("Affinity Asia Pacific Fund V, L.P.", "Affinity Asia P… Fund V"),
+    ("Pathway Private Equity Fund III-Co Series A", "Pathw… III-Co Series A"),
+    ("Genstar VIII Opportunities Fund", "Genstar VIII Opportu…"),  # the number is at the start
+])
+def test_short_name_drops_the_suffix_and_keeps_the_fund_number(name, short):
+    assert short_name(name) == short
+
+
+def test_short_name_tells_programs_apart():
+    assert short_name("Union Square Ventures 2014") != short_name(
+        "Union Square Ventures Opportunity 2014")
+
+
+def test_long_corrected_name_keeps_a_short_marker_and_the_export_the_full_name():
+    fund = {**_score("x", 50.0, 0.7), **_position("x", 50.0, corrected_fields=["region"]),
+            "fund_name": "Warburg Pincus Global Growth 14, L.P.", "manager": "Warburg Pincus"}
+    run = _run([_ranking_step(fund)])
+    label = shortlist_rows(ranked_table(run), {})[0]["Fund"]
+    assert label.startswith("Warb") and label.endswith("14 (corr.)")
+    assert "Warburg Pincus Global Growth 14, L.P. (region corrected by hand)" in (
+        ranking_markdown(run))
+
+
+@pytest.mark.parametrize(("source_file", "page", "link"), [
+    ("wsib_2026Q2.pdf", 4, "app/static/wsib/wsib_2026Q2.pdf?26Q2%20p.4#page=4"),
+    ("operf_pe_2024Q1.pdf", 12, "app/static/operf/operf_pe_2024Q1.pdf?24Q1%20p.12#page=12"),
+    ("wsib_2026Q2.pdf", "2, 3", "app/static/wsib/wsib_2026Q2.pdf?26Q2%20p.2%2C%203#page=2"),
+    (None, None, ""),  # old run, no data
+])
+def test_source_link_opens_the_page_and_carries_the_short_label(source_file, page, link):
+    assert source_link({"source_file": source_file, "source_page": page}) == link
+    if link:
+        label = unquote(re.search(SOURCE_LABEL_RE, link)[1])
+        assert label == f"{source_file[-10:-4]} p.{page}"[-len(label):]
+        assert re.fullmatch(r"\d\dQ\d p\.[\d, ]+", label)
+
+
 @pytest.mark.parametrize(("name", "manager", "label"), [
     ("NOAL", "BRG (formerly Novalpina Capital)",
      "NOAL (corrected) · BRG (formerly Novalpina Capital)"),
-    ("KKR Asian Fund III", "KKR", "KKR Asian Fund III (corrected)"),
+    ("KKR II", "KKR", "KKR II (corrected)"),
 ])
 def test_fund_label_puts_the_corrected_marker_before_the_manager(name, manager, label):
     fund = {"fund_name": name, "manager": manager, "corrected_fields": ["series"]}
@@ -334,56 +384,131 @@ def _wsib(as_of: date | None = date(2026, 6, 30), unmatched: int = 0, **funds: d
              "funds": {k.replace("_", " "): f for k, f in funds.items()}}]
 
 
+def _operf(**funds: dict) -> list[dict]:
+    return [{"lp": "OPERF", "as_of": date(2026, 6, 30), "unmatched": 0,
+             "funds": {k.replace("_", " "): f for k, f in funds.items()}}]
+
+
 def _held(nav: float, *pages: int, parallel: bool = False) -> dict:
     return {"nav_musd": nav, "parallel": parallel, "positions": [
-        {"fund_name": f"WSIB fund {p}", "source_file": "wsib_2026Q2.pdf", "source_page": p}
-        for p in pages]}
+        {"fund_name": f"Vehicle {p}", "source_file": "lp.pdf", "source_page": p} for p in pages]}
 
 
-SHORTLIST_ALL = {f"fund {x}": {"decision": "shortlist", "note": ""} for x in "abc"}
+SHORTLIST_ALL = {(lp, f"fund {x}"): {"decision": "shortlist", "note": f"{lp} {x}"}
+                 for x in "abc" for lp in ("OPERF", "WSIB")}
 
 
-@pytest.mark.parametrize("make_run", [lambda: SCORED_RUN, _new_run])  # old and new run formats
-def test_also_held_by_in_table_and_export(make_run):
+@pytest.mark.parametrize("make_run", [lambda: SCORED_RUN, _new_run])  # run formats without lp
+def test_other_holders_in_table_and_export(make_run):
     run = make_run()
     rows = ranked_table(run)
-    holdings = _wsib(fund_c=_held(1474.83, 5, parallel=True), fund_b=_held(140.48, 2, 3),
-                     fund_z=_held(9.0, 1))
+    holdings = _operf(fund_c=_held(20.0, 2)) + _wsib(
+        fund_c=_held(1474.83, 5, parallel=True), fund_b=_held(140.48, 2, 3), fund_z=_held(9.0, 1))
     table = shortlist_rows(rows, {}, holdings)
-    assert [r["Also held by"] for r in table][:2] == ["WSIB 1,474.8*", "WSIB 140.5"]
-    assert all(r["Also held by"] == "" for r in table[2:])  # fund a
+    assert [r["Other holders"] for r in table][:2] == ["WSIB 1,474.8*", "WSIB 140.5"]
+    assert all(r["Other holders"] == "" for r in table[2:])  # fund a
     # Only a column is added: same funds, same order, same scores.
-    assert [{k: v for k, v in r.items() if k != "Also held by"} for r in table] == (
+    assert [{k: v for k, v in r.items() if k != "Other holders"} for r in table] == (
         shortlist_rows(rows, {}))
 
     md = export_markdown(run, SHORTLIST_ALL, holdings)
-    assert "| Source | Also held by | Note |" in md
-    assert ("| WSIB $1,474.8M at 2026-06-30, parallel vehicle (WSIB fund 5), "
-            "wsib_2026Q2.pdf p.5 |") in md
-    assert ("| WSIB $140.5M at 2026-06-30, 2 positions, wsib_2026Q2.pdf p.2, "
-            "wsib_2026Q2.pdf p.3 |") in md
-    assert f"WSIB (report 2026-06-30) holds 2 of these {len(rows)} funds." in md
-    assert "| Manager fund c |" in md  # the export keeps the Manager column
+    assert "| Source | Other holders | Note |" in md
+    assert ("| WSIB $1,474.8M at 2026-06-30, parallel vehicle (Vehicle 5), lp.pdf p.5 |") in md
+    assert "| WSIB $140.5M at 2026-06-30, 2 positions, lp.pdf p.2, lp.pdf p.3 |" in md
+    assert (f"2 of these {len(rows)} positions are also held by WSIB (report 2026-06-30)." in md)
+    assert "| OPERF | Manager fund c |" in md  # the export keeps the Manager column
 
 
-def test_also_held_by_line():
+def _lp_fund(lp: str, key: str, score: float, **extra) -> dict:
+    return {**_score(key, 50.0, score), **_position(key, 50.0, corrected_fields=[]), "lp": lp,
+            "reasons": ["15 years old", NO_SUCCESSOR, f"PE allocation of {lp}"], **extra}
+
+
+OPERF_LP = {"lp": "OPERF", "report_date": "2026-06-30", "candidates": 18,
+            "pe_allocation_pct": 23.1, "pe_target_pct": 20.0, "pe_target_note": None}
+WSIB_LP = {"lp": "WSIB", "report_date": "2026-06-30", "candidates": 25, "pe_allocation_pct": 26.9,
+           "pe_target_pct": 27.0, "pe_target_note": "target for 2026; falls to 23.0% by 2029"}
+
+
+def _two_lp_run(*lps: dict) -> AgentRun:
+    step = _ranking_step(
+        _lp_fund("OPERF", "fund a", 0.7),
+        _lp_fund("WSIB", "fund a", 0.5, source_file="wsib_2026Q2.pdf", source_page="2, 3"),
+        _lp_fund("WSIB", "fund b", 0.4, vintage_source="first_investment",
+                 reasons=["13 years old", "evergreen fund"]))
+    step.output["lps"] = list(lps or (OPERF_LP, WSIB_LP))
+    return _run([step])
+
+
+def test_fund_at_two_lps_is_two_positions_with_their_own_holder_and_decision():
+    run = _two_lp_run()
+    holdings = _operf(fund_a=_held(300.0, 7)) + _wsib(fund_a=_held(70.0, 2, parallel=True))
+    saved = {("WSIB", "fund a"): {"decision": "shortlist", "note": "WSIB only"}}
+    operf, wsib, other = shortlist_rows(ranked_table(run), saved, holdings)
+    assert [r["LP"] for r in (operf, wsib, other)] == ["OPERF", "WSIB", "WSIB"]
+    # Each row shows the other LP, and both sides are marked as parallel vehicles.
+    assert (operf["Other holders"], wsib["Other holders"]) == ("WSIB 70.0*", "OPERF 300.0*")
+    assert other["Other holders"] == ""
+    assert (operf["Decision"], wsib["Decision"], wsib["Note"]) == ("undecided", "keep", "WSIB only")
+    assert (wsib["Why"], other["Why"]) == ("15 yrs; no successor", "13 yrs; evergreen")
+    line = holders_line(ranked_table(run), holdings, RUN_DATE)
+    assert line.startswith("Other holders: 2 of these 3 positions are also held by "
+                           "OPERF (report 2026-06-30) or WSIB (report 2026-06-30).")
+
+    md = export_markdown(run, saved, holdings)
+    assert "| 2 | Fund A | WSIB |" in md and "| 1 | Fund A |" not in md
+    assert "wsib_2026Q2.pdf p.2, 3" in md
+    assert NO_SUCCESSOR in md  # the export keeps the full reasons
+    assert "2014 (first investment)" in ranking_markdown(run)
+
+
+def test_lp_lines():
+    operf, wsib, untested = lp_lines(_two_lp_run())
+    assert operf == ("OPERF: report 2026-06-30 · 18 candidates · private equity 23.1% vs 20.0% "
+                     "target")
+    assert wsib == ("WSIB: report 2026-06-30 · 25 candidates · private equity 26.9% vs 27.0% "
+                    "(target for 2026; falls to 23.0% by 2029)")
+    assert "could not be tested" in untested
+    assert lp_lines(_two_lp_run(OPERF_LP, {"lp": "WSIB", "report_date": None}))[1:] == [
+        "WSIB: no report on or before 2026-06-30, not ranked"]
+    assert lp_lines(_run([])) == []
+
+
+def test_lp_lines_of_a_run_saved_before_wsib():
+    fund = {**_score("fund c", 20.0, 0.9), **_position("fund c", 20.0, corrected_fields=[]),
+            "reasons": ["12 years old", ALLOCATION]}
+    run = _run([_ranking_step(fund)])
+    assert lp_lines(run) == ["OPERF: report 2026-06-30 · private equity 23.1% vs 20.0% target"]
+    assert shortlist_rows(ranked_table(run), {})[0]["Why"] == "12 yrs"
+
+
+@pytest.mark.parametrize(("reason", "short"), [
+    ("15 years old", "15 yrs"), (NO_SUCCESSOR, "no successor"), ("evergreen fund", "evergreen"),
+    ("another reason", "another reason"),
+])
+def test_short_reason(reason, short):
+    assert short_reason(reason) == short
+
+
+def test_other_holders_line():
     rows = ranked_table(_new_run())
-    plain_only = held_by_line(rows, _wsib(fund_b=_held(1.0, 2)), RUN_DATE, marker=True)
-    assert plain_only == ("Also held by: WSIB (report 2026-06-30) holds 1 of these 2 funds. "
-                          "WSIB's NAV in $M. Blank: no current WSIB position found.")
+    plain_only = holders_line(rows, _wsib(fund_b=_held(1.0, 2)), RUN_DATE, marker=True)
+    assert plain_only == (
+        "Other holders: 1 of these 2 positions are also held by WSIB (report 2026-06-30). "
+        "NAV in $M. Blank: no current position found.")
     parallel = _wsib(unmatched=3, fund_b=_held(1.0, 2, parallel=True))
-    assert held_by_line(rows, parallel, RUN_DATE, marker=True).endswith(
+    assert holders_line(rows, parallel, RUN_DATE, marker=True).endswith(
         "3 WSIB funds are not matched yet. * parallel vehicle of the same fund.")
-    assert "*" not in held_by_line(rows, parallel, RUN_DATE)  # the export says it in words
-    assert held_by_line(rows, [], RUN_DATE) == ""
+    assert "*" not in holders_line(rows, parallel, RUN_DATE)  # the export says it in words
+    assert holders_line(rows, [], RUN_DATE) == ""
 
 
 def test_run_dated_before_every_report_of_the_other_lp():
     run = _new_run().model_copy(update={"as_of": date(2024, 3, 31)})
-    holdings = _wsib(as_of=None)
-    line = "Also held by: no WSIB report on or before 2024-03-31."
-    assert held_by_line(ranked_table(run), holdings, run.as_of, marker=True) == line
-    assert "Also held by" not in shortlist_rows(ranked_table(run), {}, holdings)[0]
+    holdings = _operf() + _wsib(as_of=None)
+    line = "Other holders: no WSIB report on or before 2024-03-31."
+    assert holders_line(ranked_table(run), holdings, run.as_of, marker=True) == line
+    assert "Other holders" not in shortlist_rows(ranked_table(run), {}, holdings)[0]
     md = export_markdown(run, SHORTLIST_ALL, holdings)
     assert line in md
     assert "| Source | Note |" in md
@@ -420,10 +545,10 @@ def test_strategy_shown_in_table_and_export_for_new_and_old_runs():
     ])
     for run in (new, old):
         [row] = shortlist_rows(ranked_table(run), {})
-        assert list(row)[2:4] == ["Region", "Strategy"]
-        assert row["Strategy"] == "Buyout · co-invest"
-        md = export_markdown(run, {"fund c": {"decision": "shortlist", "note": ""}})
-        assert "| 1 | Fund C | Manager fund c | North America | Buyout · co-invest | 2014 |" in md
+        assert list(row)[2:5] == ["LP", "Region", "Strategy"]
+        assert row["Strategy"] == "Buyout · co-inv."
+        md = export_markdown(run, {("OPERF", "fund c"): {"decision": "shortlist", "note": ""}})
+        assert "| 1 | Fund C | OPERF | Manager fund c | North America | Buyout · co-invest | 2014 |" in md
 
 
 def test_candidate_total_new_old_and_unranked_runs():

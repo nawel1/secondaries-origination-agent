@@ -2,7 +2,7 @@
 
 Origination agent for LP-led secondaries, built on the public quarterly private equity
 reports of the Oregon Public Employees Retirement Fund (OPERF). A second LP, the Washington
-State Investment Board (WSIB), only shows which of these funds it also holds. Source data
+State Investment Board (WSIB), can be ranked too, alone or with OPERF. Source data
 notes: docs/data_notes.md.
 
 ## Stack
@@ -14,9 +14,10 @@ PDF -> extraction -> checks -> data/portfolio.db -> classification (+ correction
 -> rule-based score -> agent -> Streamlit UI with human validation.
 One extraction function per source, both returning Position records: Claude for OPERF
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
-OPERF rows go to the positions table, the only one the agent ranks; WSIB rows to
-other_lp_positions, then added up by fund in other_lp_funds (src/other_lp.py). score_lps
-(src/tools.py) scores each LP with its own allocation and successors; not in the agent yet.
+OPERF rows go to the positions table; WSIB rows to other_lp_positions, then added up by fund
+in other_lp_funds (src/other_lp.py). score_lps (src/tools.py) scores each LP with its own
+allocation and successors; a run ranks the chosen LPs (default: OPERF). A position is an LP and
+a fund: decisions in runs.db are keyed by run, LP and fund.
 fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,
 then identical names in code, then Claude among the candidates the code proposes.
 The code parses the mandate, ranks every candidate (score_positions) and passes the

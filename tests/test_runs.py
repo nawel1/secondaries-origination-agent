@@ -75,20 +75,29 @@ def test_list_runs_newest_first(conn):
 
 def test_validation_upsert_replaces_decision(conn):
     save_run(conn, _run("r1", datetime(2026, 12, 1, tzinfo=UTC)))
-    save_validation(conn, "r1", "usv 2014", "shortlist", "first look")
-    save_validation(conn, "r1", "usv 2014", "reject", "too small")
-    save_validation(conn, "r1", "advent international gpe x", "undecided")
+    save_validation(conn, "r1", "OPERF", "usv 2014", "shortlist", "first look")
+    save_validation(conn, "r1", "OPERF", "usv 2014", "reject", "too small")
+    save_validation(conn, "r1", "OPERF", "advent international gpe x", "undecided")
 
     validations = get_validations(conn, "r1")
-    assert validations["usv 2014"]["decision"] == "reject"
-    assert validations["usv 2014"]["note"] == "too small"
-    assert validations["advent international gpe x"]["note"] == ""
+    assert validations["OPERF", "usv 2014"]["decision"] == "reject"
+    assert validations["OPERF", "usv 2014"]["note"] == "too small"
+    assert validations["OPERF", "advent international gpe x"]["note"] == ""
     assert conn.execute("SELECT COUNT(*) FROM validations").fetchone()[0] == 2
+
+
+def test_same_fund_at_two_lps_keeps_two_decisions(conn):
+    save_run(conn, _run("r1", datetime(2026, 12, 1, tzinfo=UTC)))
+    save_validation(conn, "r1", "OPERF", "kkr asian fund iii", "shortlist", "OPERF note")
+    save_validation(conn, "r1", "WSIB", "kkr asian fund iii", "reject")
+    validations = get_validations(conn, "r1")
+    assert validations["OPERF", "kkr asian fund iii"]["decision"] == "shortlist"
+    assert validations["WSIB", "kkr asian fund iii"]["decision"] == "reject"
 
 
 def test_validation_unknown_decision_raises(conn):
     with pytest.raises(ValueError, match="decision"):
-        save_validation(conn, "r1", "usv 2014", "maybe")
+        save_validation(conn, "r1", "OPERF", "usv 2014", "maybe")
 
 
 def test_no_criteria_status_round_trip(conn):

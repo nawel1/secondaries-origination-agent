@@ -43,11 +43,12 @@ CREATE TABLE IF NOT EXISTS run_steps (
 
 CREATE TABLE IF NOT EXISTS validations (
     run_id TEXT NOT NULL REFERENCES runs (run_id),
+    lp TEXT NOT NULL,
     fund_key TEXT NOT NULL,
     decision TEXT NOT NULL CHECK (decision IN ('shortlist', 'reject', 'undecided')),
     note TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    PRIMARY KEY (run_id, fund_key)
+    PRIMARY KEY (run_id, lp, fund_key)
 );
 """
 
@@ -116,26 +117,26 @@ def list_runs(conn: sqlite3.Connection) -> list[dict]:
 
 
 def save_validation(
-    conn: sqlite3.Connection, run_id: str, fund_key: str, decision: str, note: str = ""
+    conn: sqlite3.Connection, run_id: str, lp: str, fund_key: str, decision: str, note: str = ""
 ) -> None:
-    """Insert or replace the analyst's decision on one fund of a run."""
+    """Insert or replace the analyst's decision on one position (LP and fund) of a run."""
     if decision not in DECISIONS:
         raise ValueError(f"decision must be one of {DECISIONS}, got {decision!r}")
     with conn:
         conn.execute(
-            "INSERT INTO validations (run_id, fund_key, decision, note, updated_at) "
-            "VALUES (?, ?, ?, ?, ?) "
-            "ON CONFLICT (run_id, fund_key) DO UPDATE SET "
+            "INSERT INTO validations (run_id, lp, fund_key, decision, note, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (run_id, lp, fund_key) DO UPDATE SET "
             "decision = excluded.decision, note = excluded.note, "
             "updated_at = excluded.updated_at",
-            (run_id, fund_key, decision, note, datetime.now(UTC).isoformat()),
+            (run_id, lp, fund_key, decision, note, datetime.now(UTC).isoformat()),
         )
 
 
-def get_validations(conn: sqlite3.Connection, run_id: str) -> dict[str, dict]:
-    """{fund_key: {"decision", "note", "updated_at"}} for one run."""
+def get_validations(conn: sqlite3.Connection, run_id: str) -> dict[tuple[str, str], dict]:
+    """{(lp, fund_key): {"decision", "note", "updated_at"}} for one run."""
     rows = conn.execute(
-        "SELECT fund_key, decision, note, updated_at FROM validations WHERE run_id = ?",
+        "SELECT lp, fund_key, decision, note, updated_at FROM validations WHERE run_id = ?",
         (run_id,),
     )
-    return {r["fund_key"]: {k: r[k] for k in ("decision", "note", "updated_at")} for r in rows}
+    return {(r["lp"], r["fund_key"]): {k: r[k] for k in ("decision", "note", "updated_at")} for r in rows}
