@@ -342,9 +342,11 @@ Same investment date and commitment before and after:
 - Evaluation on 20 blind-labelled funds, raw output (eval/results/classification_eval_wsib.md):
   strategy 19/20, vehicle type 19/19, region 18/20, evergreen 20/20. High confidence: 14/14
   fully correct; medium: 3/6. No low-confidence fund was drawn.
-- The region vocabulary does not define Oceania. BGH Capital Fund II (Australia and New Zealand)
-  is labelled asia by hand, as is usual in private equity, and other by the model. It counts as
-  a disagreement; a definition would need a new prompt version.
+- Policy: Oceania (Australia, New Zealand) is region asia, as is usual in private equity. The
+  prompt does not define it, so the model answered other for BGH Capital Fund I and II. Fund II
+  is labelled asia by hand and counts as a disagreement in the evaluation (raw output). Both
+  funds are to be set to asia in fund_profiles_corrections.csv. A prompt version that defines
+  Oceania should say asia.
 
 ## Mandates and filters
 - Regions: north_america, europe, asia, latin_america, global, other. "other" is for funds
