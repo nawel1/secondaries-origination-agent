@@ -41,7 +41,8 @@ class FakeClient:
     """Stands in for Anthropic(); messages.parse returns a fixed result."""
 
     def __init__(self, parsed_output: ClassifiedFunds | None):
-        response = SimpleNamespace(parsed_output=parsed_output, stop_reason="end_turn")
+        response = SimpleNamespace(parsed_output=parsed_output, stop_reason="end_turn",
+                                   usage=None)
         self.messages = SimpleNamespace(parse=lambda **kwargs: response)
 
 

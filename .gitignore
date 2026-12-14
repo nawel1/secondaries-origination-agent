@@ -10,4 +10,5 @@ data/portfolio.db
 .vscode/
 data/eval/fund_profiles_review.csv
 data/eval/fund_matches_review.csv
+data/eval/other_lp_profiles_review.csv
 lessons.md
