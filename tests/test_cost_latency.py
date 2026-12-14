@@ -1,11 +1,13 @@
 import sqlite3
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx2  # the HTTP client used by the anthropic SDK
 import pytest
 from anthropic import APIConnectionError
 
+from eval import run_mandate_batch
 from eval.cost_latency import (
     extraction_report,
     load_runs,
@@ -175,3 +177,67 @@ def test_no_criteria_counted_but_not_a_successful_run(runs_db):
     assert s["cost_per_ok"] == pytest.approx(0.042)  # its cost counts, not as a success
     report = render_markdown({PRICED: s}, {"rows": [], "missing": []})
     assert "Runs: 2 (ok 1, max_steps 0, error 0, no_criteria 1)" in report
+
+
+def _ranked(run_id, started, tool_input, **kwargs):
+    run = _run(run_id, PRICED, started=started, **kwargs)
+    run.steps = [AgentStep(name="score_positions", input=tool_input, output={}, duration_s=0.1)]
+    return run
+
+
+def test_runs_are_grouped_by_model_and_lps(runs_db):
+    both = {"lps": ["OPERF", "WSIB"]}
+    conn = runs_db([
+        _ranked("old", "2026-12-01T09:00:00", {}, cost=0.01),  # saved before WSIB was ranked
+        _ranked("a", "2026-12-01T10:00:00", both, cost=0.05),
+        _run("b", PRICED, status="no_criteria", started="2026-12-01T10:01:00", cost=0.01),
+        _ranked("c", "2026-12-01T10:02:00", both, cost=0.06),
+    ])
+    stats = model_stats(load_runs(conn))
+    assert {k: s["n"] for k, s in stats.items()} == {
+        f"{PRICED} (OPERF)": 1, f"{PRICED} (OPERF + WSIB)": 3}
+    assert stats[f"{PRICED} (OPERF + WSIB)"]["cost_mean"] == pytest.approx(0.04)
+
+
+def test_heading_names_the_prompt_recorded_or_given(runs_db):
+    conn = runs_db([
+        _ranked("a", "2026-12-01T10:00:00", {"lps": ["OPERF", "WSIB"]}),  # prompt not recorded
+        _ranked("b", "2026-12-01T11:00:00", {"lps": ["OPERF"], "agent_prompt": "agent_v6"}),
+        _run("c", PRICED, status="no_criteria", started="2026-12-01T11:01:00"),
+    ])
+    stats = model_stats(load_runs(conn, agent_prompt="agent_v5"))
+    assert {k: s["n"] for k, s in stats.items()} == {
+        f"{PRICED}, agent_v5 (OPERF + WSIB)": 1, f"{PRICED}, agent_v6 (OPERF)": 2}
+    report = render_markdown(stats, {"rows": [], "missing": []})
+    assert f"### {PRICED}, agent_v5 (OPERF + WSIB)" in report
+    assert "All runs." not in report
+    assert "WSIB reports are parsed by code (src/wsib.py): no model cost." in report
+
+
+def test_report_names_the_runs_database():
+    report = render_markdown({}, {"rows": [], "missing": []}, runs_db=Path("data/other.db"))
+    assert "## Agent runs (data/other.db)" in report
+
+
+def test_batch_options_reach_the_agent_and_the_chosen_database(tmp_path, monkeypatch):
+    seen = []
+
+    def fake_agent(text, client, conn, model, as_of, lps):
+        seen.append((text, model, lps))
+        return _ranked(f"r{len(seen)}", "2026-12-01T10:00:00", {"lps": lps})
+
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text('{"id": 1, "text": "first"}', encoding="utf-8")
+    _operf(tmp_path, []).close()
+    default = tmp_path / "default.db"
+    monkeypatch.setattr(run_mandate_batch, "run_agent", fake_agent)
+    monkeypatch.setattr(run_mandate_batch, "make_client", lambda: None)
+    monkeypatch.setattr(run_mandate_batch, "DB_PATH", tmp_path / "portfolio.db")
+    monkeypatch.setattr(run_mandate_batch, "RUNS_DB_PATH", default)
+    chosen = tmp_path / "batch.db"
+    monkeypatch.setattr("sys.argv", ["x", "--model", PRICED, "--input", str(cases),
+                                     "--lp", "OPERF", "WSIB", "--runs-db", str(chosen)])
+    run_mandate_batch.main()
+    assert seen == [("first", PRICED, ["OPERF", "WSIB"])]
+    assert len(load_runs(connect_readonly(chosen))) == 1
+    assert not default.exists()

@@ -111,3 +111,16 @@ Same rules as classification_labels.csv, plus is_evergreen:
 - vintage is the year of WSIB's first investment: the true vintage can be a year earlier.
 - The sheet does not show the WSIB section: Claude receives it as a hint, and the labels should
   not depend on it.
+
+## mandates_heldout_agent.jsonl
+
+Held-out test of the analyst notes: 5 mandates written by the user once agent_v6 was final, and
+never used to write a prompt or a check. One JSON object per line: {"id": 1, "text": "..."}.
+
+- One Sonnet batch on both LPs, into its own database, then the figure check:
+  `python -m eval.run_mandate_batch --model claude-sonnet-5-5 --lp OPERF WSIB
+  --input data/eval/mandates_heldout_agent.jsonl --runs-db data/runs_heldout_agent_v6.db`
+  `python -m eval.answer_check --runs-db data/runs_heldout_agent_v6.db
+  --out eval/results/answer_check_heldout.md`
+- The user reads the 5 answers in full. The prompt is not changed after this test: errors go to
+  Known limitations in docs/data_notes.md.

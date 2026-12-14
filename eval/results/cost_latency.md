@@ -1,29 +1,39 @@
 # Cost and latency
 
-## Agent runs (data/runs.db)
+## Agent runs (data/runs_batch_agent_v6.db)
 
-Runs started at or after 2026-12-13T00:27:41.026622+00:00.
 Latency and cost per run are over all runs, failed ones included. Cost per successful run = total cost of all runs / number of ok runs. n/a: no price for the model.
 
-### claude-haiku-5-5
+### claude-haiku-5-5, agent_v6 (OPERF + WSIB)
 
 - Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
-- Latency p50 / p95: 11.1 s / 15.2 s (n=18)
-- Cost per run mean / p50 / p95: $0.0022 / $0.0024 / $0.0032 (n=18)
-- Cost per successful run: $0.0023 (17 ok of 18)
-- Mean tokens: 11801 in / 2031 out
-- Mean model calls / tool calls: 1.7 / 3.4
+- Latency p50 / p95: 15.1 s / 21.2 s (n=18)
+- Cost per run mean / p50 / p95: $0.0031 / $0.0034 / $0.0042 (n=18)
+- Cost per successful run: $0.0033 (17 ok of 18)
+- Mean tokens: 15774 in / 3019 out
+- Mean model calls / tool calls: 1.8 / 3.3
 
-### claude-sonnet-5-5
+### claude-sonnet-5-5, agent_v6 (OPERF + WSIB)
 
 - Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
-- Latency p50 / p95: 11.6 s / 15.2 s (n=18)
-- Cost per run mean / p50 / p95: $0.0381 / $0.0439 / $0.0532 (n=18)
-- Cost per successful run: $0.0404 (17 ok of 18)
-- Mean tokens: 12255 in / 1363 out
-- Mean model calls / tool calls: 1.7 / 3.9
+- Latency p50 / p95: 16.9 s / 20.4 s (n=18)
+- Cost per run mean / p50 / p95: $0.0531 / $0.0599 / $0.0692 (n=18)
+- Cost per successful run: $0.0562 (17 ok of 18)
+- Mean tokens: 16068 in / 2092 out
+- Mean model calls / tool calls: 1.8 / 4.0
+
+### claude-sonnet-5-5, agent_v6 (OPERF)
+
+- Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
+- Latency p50 / p95: 13.6 s / 17.4 s (n=18)
+- Cost per run mean / p50 / p95: $0.0438 / $0.0516 / $0.0575 (n=18)
+- Cost per successful run: $0.0464 (17 ok of 18)
+- Mean tokens: 13781 in / 1628 out
+- Mean model calls / tool calls: 1.7 / 3.7
 
 ## Extraction (data/portfolio.db, extraction_runs)
+
+WSIB reports are parsed by code (src/wsib.py): no model cost.
 
 Columns not recorded: cost_usd, duration_s.
 Cost is computed from the token counts at the current prices.

@@ -26,7 +26,7 @@ from src.tools import (
 )
 
 MANDATE_PROMPT_PATH = Path("prompts/mandate_v4.md")
-AGENT_PROMPT_PATH = Path("prompts/agent_v5.md")
+AGENT_PROMPT_PATH = Path("prompts/agent_v6.md")
 MAX_TOKENS = 4096
 TOP_N = 10  # funds returned by the ranking
 
@@ -141,7 +141,7 @@ def _rank(conn: sqlite3.Connection, mandate: Mandate, as_of: date, lps: Sequence
           ) -> AgentStep:
     """Rank the candidates with the parsed mandate and the run's report date."""
     tool_input = {"mandate": mandate.model_dump(), "as_of": as_of.isoformat(), "top_n": TOP_N,
-                  "lps": list(lps)}
+                  "lps": list(lps), "agent_prompt": AGENT_PROMPT_PATH.stem}
     return _record("score_positions", tool_input,
                    lambda: score_positions(conn, mandate, as_of, TOP_N, lps))
 

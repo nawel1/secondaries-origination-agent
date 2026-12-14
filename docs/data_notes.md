@@ -397,6 +397,37 @@ Same investment date and commitment before and after:
 - Not in the data: manager names as a filter, sectors, and the secondary discount (a
   negotiated price, absent from LP reports). They are reported as not applied.
  
+## Known limitations
+Analyst notes (agent_v6). The ranking, the table and the export are computed by the code and are
+not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.answer_check).
+- Haiku still cites the fund reports for the private equity allocation, which they do not give
+  (5 times in 16 answers), and can make wrong statements about ranks or other funds (3 of 16
+  answers). None of these errors was found in the 31 Sonnet answers. Sonnet is the default.
+- answer_check proves that a figure, date or cited page is in the data given to the model. It
+  cannot judge a comparison or a statement about several funds: it only lists them. The hand
+  check searched for such statements by keyword; not every sentence was read.
+- agent_v6 was written from the errors of agent_v5 on the same 18 mandates, with one run per
+  batch: the results on new mandates can be worse.
+- Held-out test (5 new mandates, Sonnet, both LPs; data/eval/README.md): only 2 of the 5 reached the
+  ranking, so it says little about the notes. In those 2 answers, no certain error in 91 figures
+  and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the
+  2026 target does not change, the later ones are lower).
+
+Mandates (mandate_v4), found by the held-out test:
+- A mandate that only names a manager stops before the ranking, even when the LPs hold its funds
+  (Affinity Equity Partners, Rhône Capital): manager is not a filter.
+- "Tail-end" alone is not a criterion either: the buyer must give an age or a vintage.
+- "Globally" is read as the region label global. "Globally, except Asia" then leaves out the funds
+  labelled north_america, europe or latin_america.
+
+Ranking:
+- OPERF restated the vintage of 78 funds between reports, often by one year. In a run dated in the
+  past, the score uses the vintage of that report, but the table and the mandate filter use the
+  latest one.
+
+Other limitations are noted in their section: "HIPEP" in the fund matching, co-investment vehicles
+and the untested WSIB ranking in the scoring of several LPs.
+
 ## Open questions
 - [x] Do commitments of EUR-denominated funds change across quarters with the exchange rate?
   No, at least for NOAL: the commitment of a EUR 200M fund is reported as $232.9M in

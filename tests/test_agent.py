@@ -117,7 +117,7 @@ def test_code_ranks_then_the_model_comments(conn):
     ranking, history = run.steps
     assert (ranking.name, ranking.error) == ("score_positions", None)
     assert ranking.input == {"mandate": BUYOUT.model_dump(), "as_of": "2026-06-30", "top_n": 10,
-                             "lps": ["OPERF"]}
+                             "lps": ["OPERF"], "agent_prompt": "agent_v6"}
     assert ranking.output["total_candidates"] == 1
     assert history.name == "get_manager_history"
 
@@ -125,7 +125,7 @@ def test_code_ranks_then_the_model_comments(conn):
     call = client.create_calls[0]
     assert json.dumps(ranking.output) in call["messages"][0]["content"]
     assert [t["name"] for t in call["tools"]] == ["get_manager_history"]
-    assert call["system"] == load_prompt(Path("prompts/agent_v5.md"))
+    assert call["system"] == load_prompt(Path("prompts/agent_v6.md"))
     [result] = _tool_results(client.create_calls[1])
     assert result["tool_use_id"] == "t1"
     assert "is_error" not in result
