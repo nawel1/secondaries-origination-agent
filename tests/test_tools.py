@@ -255,6 +255,16 @@ def test_get_manager_history_case_insensitive(conn):
     assert history[1]["first_sold_as_of"] is None
 
 
+def test_get_manager_history_never_reads_a_later_report(conn):
+    [fund] = get_manager_history(conn, "Advent International", as_of=Q1)["funds"]  # no GPE VIII
+    assert (fund["fund_name"], fund["latest_nav_musd"]) == ("Advent International GPE X", 200.0)
+    assert (fund["latest_as_of"], fund["source_file"]) == ("2026-03-31", "operf_pe_2026Q1.pdf")
+    # Funds first reported at Q2 are unknown at Q1, sales and manager names included.
+    assert get_manager_history(conn, "Orchid Asia", as_of=Q1)["similar_managers"] == []
+    assert get_manager_history(conn, "Sold Manager", as_of=Q1)["funds"] == []
+    assert get_manager_history(conn, "Sold Manager")["funds"][0]["first_sold_as_of"] == "2026-06-30"
+
+
 def test_get_manager_history_unknown_manager_returns_empty(conn):
     assert get_manager_history(conn, "Nobody Capital") == {
         "manager": "Nobody Capital", "funds": [], "similar_managers": []
@@ -379,7 +389,7 @@ def test_other_lps_never_change_the_operf_ranking(conn, two_lps):
     assert [s for lp, s in merged if lp == "OPERF"] == [s for _, s in before]
     assert len(merged) == len(before) + 2
     assert [s.score for _, s in merged] == sorted((s.score for _, s in merged), reverse=True)
-    # What the agent sees is OPERF only.
+    # Without a choice of LPs, only OPERF is ranked.
     assert score_positions(two_lps, Mandate()) == score_positions(conn, Mandate())
 
 
@@ -392,5 +402,62 @@ def test_no_other_lp_before_its_first_report(two_lps, tmp_path):
     assert {lp for lp, _ in score_lps(w, Q1)} == {"OPERF"}
 
 
-def test_similar_managers_are_operf_managers_only(two_lps):
+BOTH = ("OPERF", "WSIB")
+
+
+def test_score_positions_of_both_lps(two_lps):
+    result = score_positions(two_lps, Mandate(strategies=["buyout"]), lps=BOTH)
+    shared = {f["lp"]: f for f in result["funds"] if f["fund_key"] == SHARED}
+    assert (shared["OPERF"]["nav_musd"], shared["WSIB"]["nav_musd"]) == (300.0, 70.0)
+    assert shared["WSIB"]["manager"] == "Advent International"  # OPERF's profile
+    assert (shared["WSIB"]["source_file"], shared["WSIB"]["source_page"]) == ("wsib.pdf", 1)
+    alone = next(f for f in result["funds"] if f["fund_key"] == "wsib: old alone fund")
+    assert (alone["vintage"], alone["vintage_source"]) == (2010, "first_investment")
+    assert alone["tvpi_computed"] == 0.3  # (2.1 + 40) / 139.6
+
+    operf, wsib = result["lps"]
+    assert operf["candidates"] + wsib["candidates"] == result["total_candidates"]
+    assert wsib == {"lp": "WSIB", "report_date": "2026-06-30", "candidates": 2,
+                    "pe_allocation_pct": 26.9, "pe_target_pct": 27.0, "pe_target_note": None}
+
+
+def test_score_positions_of_one_lp_applies_the_mandate_to_its_positions(two_lps):
+    result = score_positions(two_lps, Mandate(nav_min_musd=50.0), lps=("WSIB",))
+    assert [(f["lp"], f["fund_key"]) for f in result["funds"]] == [("WSIB", SHARED)]
+    old = score_positions(two_lps, Mandate(age_min_years=15), lps=("WSIB",))
+    assert [f["fund_key"] for f in old["funds"]] == ["wsib: old alone fund"]
+
+
+def test_lp_without_a_report_yet_is_named_and_not_ranked(two_lps, tmp_path):
+    w = sqlite3.connect(tmp_path / "q1.db")
+    w.row_factory = sqlite3.Row
+    two_lps.backup(w)
+    insert_allocation(w, {"as_of": "2026-03-31", "actual_pct": 24.7, "target_pct": 20.0,
+                          "range_low_pct": 15.0, "range_high_pct": 27.5, "source": "test"})
+    result = score_positions(w, Mandate(), Q1, lps=BOTH)
+    assert {f["lp"] for f in result["funds"]} == {"OPERF"}
+    assert result["lps"][1] == {"lp": "WSIB", "report_date": None}
+    history = get_manager_history(w, "Advent International", BOTH, Q1)
+    assert {f["lp"] for f in history["funds"]} == {"OPERF"}
+
+
+def test_position_made_of_several_rows_keeps_every_page():
+    from src.tools import _with_source_page
+    assert _with_source_page({"source_pages": "[3]"}) == {"source_page": 3}
+    assert _with_source_page({"source_pages": "[2, 3]"}) == {"source_page": "2, 3"}
+
+
+def test_manager_history_names_the_lp_of_each_fund(two_lps):
+    history = get_manager_history(two_lps, "advent international", BOTH)["funds"]
+    assert [(f["lp"], f["fund_key"]) for f in history] == [
+        ("OPERF", SHARED), ("OPERF", "advent international gpe x"), ("WSIB", SHARED)]
+    assert (history[2]["latest_nav_musd"], history[2]["source_page"]) == (70.0, 1)
+    assert "first_sold_as_of" not in history[2]  # WSIB does not report it
+    assert {f["lp"] for f in get_manager_history(two_lps, "Advent International")["funds"]} == {
+        "OPERF"}
+
+
+def test_similar_managers_come_from_the_chosen_lps(two_lps):
     assert get_manager_history(two_lps, "Alone")["similar_managers"] == []
+    assert get_manager_history(two_lps, "Alone", BOTH)["similar_managers"] == ["Alone Partners"]
+    assert get_manager_history(two_lps, "Orchid Asia", ("WSIB",))["similar_managers"] == []

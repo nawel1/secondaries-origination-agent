@@ -116,7 +116,8 @@ def test_code_ranks_then_the_model_comments(conn):
     assert run.n_model_calls == 2
     ranking, history = run.steps
     assert (ranking.name, ranking.error) == ("score_positions", None)
-    assert ranking.input == {"mandate": BUYOUT.model_dump(), "as_of": "2026-06-30", "top_n": 10}
+    assert ranking.input == {"mandate": BUYOUT.model_dump(), "as_of": "2026-06-30", "top_n": 10,
+                             "lps": ["OPERF"]}
     assert ranking.output["total_candidates"] == 1
     assert history.name == "get_manager_history"
 
@@ -124,7 +125,7 @@ def test_code_ranks_then_the_model_comments(conn):
     call = client.create_calls[0]
     assert json.dumps(ranking.output) in call["messages"][0]["content"]
     assert [t["name"] for t in call["tools"]] == ["get_manager_history"]
-    assert call["system"] == load_prompt(Path("prompts/agent_v4.md"))
+    assert call["system"] == load_prompt(Path("prompts/agent_v5.md"))
     [result] = _tool_results(client.create_calls[1])
     assert result["tool_use_id"] == "t1"
     assert "is_error" not in result
@@ -318,3 +319,17 @@ def test_no_criteria_stops_before_the_tool_loop(conn):
     # Parsing cost is still recorded: (100 * 3 + 10 * 15) / 1e6.
     assert (run.input_tokens, run.output_tokens) == (100, 10)
     assert run.cost_usd == pytest.approx(450 / 1_000_000)
+
+
+def test_chosen_lps_reach_the_ranking_and_the_manager_history(conn, monkeypatch):
+    seen = []
+    monkeypatch.setattr("src.agent.get_manager_history",
+                        lambda conn, manager, lps, as_of: seen.append((lps, as_of)) or {})
+    client = FakeClient(BUYOUT, [
+        _response([_tool_use("get_manager_history", HISTORY)], "tool_use"),
+        _response([_text("Done.")], "end_turn"),
+    ])
+    run = _run(client, conn, lps=("OPERF",))
+    assert run.steps[0].input["lps"] == ["OPERF"]
+    assert run.steps[0].output["funds"][0]["lp"] == "OPERF"
+    assert seen == [(("OPERF",), date(2026, 6, 30))]

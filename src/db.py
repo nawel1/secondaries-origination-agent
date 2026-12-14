@@ -322,7 +322,7 @@ def read_scoring_inputs(
     allocation = [
         {**dict(r), "as_of": date.fromisoformat(r["as_of"])}
         for r in conn.execute(
-            "SELECT as_of, actual_pct, target_pct, range_high_pct FROM allocation "
+            "SELECT as_of, actual_pct, target_pct, range_high_pct, note FROM allocation "
             "WHERE lp = ?", (lp,)
         )
     ]

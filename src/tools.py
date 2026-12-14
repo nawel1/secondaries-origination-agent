@@ -2,13 +2,16 @@
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from datetime import date
 
 from pydantic import BaseModel, Field
 
 from src.db import latest_lp_reports, latest_report_date, read_scoring_inputs
 from src.schemas import FundScore, Mandate
-from src.scoring import score_funds
+from src.scoring import latest_allocation, score_funds
+
+OPERF_ONLY = ("OPERF",)
 
 
 def _in(column: str, values: list) -> str:
@@ -16,20 +19,37 @@ def _in(column: str, values: list) -> str:
     return f"{column} IN ({', '.join('?' for _ in values)})"
 
 
-def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> list[dict]:
-    """All positions of one report matching the mandate, largest NAV first.
+def lp_reports(conn: sqlite3.Connection, as_of: date) -> dict[str, date | None]:
+    """{LP: date of the report used at as_of}: that date for OPERF, the latest one on or before
+    it for another LP, None if there is none."""
+    return {"OPERF": as_of, **latest_lp_reports(conn, as_of)}
 
+
+def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date,
+                   lp: str = "OPERF", report: date | None = None) -> list[dict]:
+    """All positions of one LP's report matching the mandate, largest NAV first.
+
+    report: date of the LP's report (default: as_of). Ages are always counted at as_of.
     Includes sold and small positions: score_funds keeps only the candidates.
     """
     where = ["p.as_of = ?"]
-    params: list = [as_of.isoformat()]
+    params: list = [(report or as_of).isoformat()]
+    if lp == "OPERF":
+        table, vintage = ("positions p JOIN fund_latest fl ON fl.fund_key = p.fund_key",
+                          "fl.vintage")
+        extra = "p.sold_secondary, p.source_page"
+    else:
+        table, vintage = "other_lp_funds p", "p.vintage"
+        extra = "p.vintage_source, p.source_pages"
+        where.append("p.lp = ?")
+        params.append(lp)
     # Age as in the score: as_of.year - vintage.
     age_min, age_max = mandate.age_min_years, mandate.age_max_years
     for condition, value in [
-        ("fl.vintage >= ?", mandate.vintage_min),
-        ("fl.vintage <= ?", mandate.vintage_max),
-        ("fl.vintage <= ?", None if age_min is None else as_of.year - age_min),
-        ("fl.vintage >= ?", None if age_max is None else as_of.year - age_max),
+        (f"{vintage} >= ?", mandate.vintage_min),
+        (f"{vintage} <= ?", mandate.vintage_max),
+        (f"{vintage} <= ?", None if age_min is None else as_of.year - age_min),
+        (f"{vintage} >= ?", None if age_max is None else as_of.year - age_max),
         ("p.nav_musd >= ?", mandate.nav_min_musd),
         ("p.nav_musd <= ?", mandate.nav_max_musd),
     ]:
@@ -49,11 +69,10 @@ def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> l
             params += excluded
 
     rows = conn.execute(
-        "SELECT p.fund_key, p.fund_name, fl.vintage, fp.manager, fp.strategy, fp.vehicle_type, "
+        f"SELECT p.fund_key, p.fund_name, {vintage}, fp.manager, fp.strategy, fp.vehicle_type, "
         "fp.region, fp.is_evergreen, fp.corrected_fields, p.commitment_musd, p.contributed_musd, "
-        "p.distributed_musd, p.nav_musd, p.sold_secondary, p.source_file, p.source_page "
-        "FROM positions p "
-        "JOIN fund_latest fl ON fl.fund_key = p.fund_key "
+        f"p.distributed_musd, p.nav_musd, p.source_file, {extra} "
+        f"FROM {table} "
         "LEFT JOIN fund_profiles fp ON fp.fund_key = p.fund_key "
         f"WHERE {' AND '.join(where)} "
         "ORDER BY p.nav_musd DESC, p.fund_key",
@@ -62,11 +81,22 @@ def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> l
     return [dict(r) for r in rows]
 
 
+def _with_source_page(row: dict) -> dict:
+    """source_pages (JSON list, other LPs) -> source_page: 3, or "2, 3" for a position made of
+    several rows of the report."""
+    if "source_pages" not in row:
+        return row
+    pages = json.loads(row["source_pages"])
+    return {**{k: v for k, v in row.items() if k != "source_pages"},
+            "source_page": pages[0] if len(pages) == 1 else ", ".join(map(str, pages))}
+
+
 def _public_position(row: dict) -> dict:
     """A matching row as returned to the agent, with its computed TVPI."""
     position = {k: v for k, v in row.items() if k != "sold_secondary"}
     if position["is_evergreen"] is not None:
         position["is_evergreen"] = bool(position["is_evergreen"])
+    position = _with_source_page(position)
     position["corrected_fields"] = json.loads(position["corrected_fields"] or "[]")
     contributed = position["contributed_musd"]
     position["tvpi_computed"] = (
@@ -78,56 +108,99 @@ def _public_position(row: dict) -> dict:
 
 
 def score_positions(
-    conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, top_n: int = 10
+    conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, top_n: int = 10,
+    lps: Sequence[str] = OPERF_ONLY,
 ) -> dict:
-    """Rank every candidate matching the mandate by sale score; return the best top_n."""
+    """Rank every candidate of the chosen LPs matching the mandate by sale score; return the best
+    top_n. A fund held by two LPs is two positions. "lps" in the result: context of each LP, only
+    its name and a null report_date when it has no report yet."""
     as_of = as_of or latest_report_date(conn)
-    matched = {r["fund_key"]: r for r in _matching_rows(conn, mandate, as_of)}
+    reports = lp_reports(conn, as_of)
+    matched = {(lp, r["fund_key"]): r for lp in lps if reports[lp]
+               for r in _matching_rows(conn, mandate, as_of, lp, reports[lp])}
     # Score the whole report: a successor fund may lie outside the mandate filters.
-    scores = [s for s in score_funds(as_of, *read_scoring_inputs(conn, as_of))
-              if s.fund_key in matched]
+    scores = [(lp, s) for lp, s in score_lps(conn, as_of, lps) if (lp, s.fund_key) in matched]
     return {
         "as_of": as_of.isoformat(),
+        "lps": [_lp_context(conn, lp, as_of, reports[lp], sum(x == lp for x, _ in scores))
+                for lp in lps],
         "total_matched": len(matched),
         "total_candidates": len(scores),
-        "funds": [{**s.model_dump(), **_public_position(matched[s.fund_key])}
-                  for s in scores[:top_n]],
+        "funds": [{"lp": lp, **s.model_dump(), **_public_position(matched[lp, s.fund_key])}
+                  for lp, s in scores[:top_n]],
     }
 
 
-def score_lps(conn: sqlite3.Connection, as_of: date) -> list[tuple[str, FundScore]]:
-    """(LP, score) of every candidate of every LP, best first.
+def _lp_context(conn: sqlite3.Connection, lp: str, as_of: date, report: date | None,
+                n_candidates: int) -> dict:
+    if report is None:
+        return {"lp": lp, "report_date": None}
+    allocation = latest_allocation(read_scoring_inputs(conn, as_of, lp)[2], as_of)
+    return {"lp": lp, "report_date": report.isoformat(), "candidates": n_candidates,
+            "pe_allocation_pct": allocation["actual_pct"],
+            "pe_target_pct": allocation["target_pct"], "pe_target_note": allocation["note"]}
 
-    Each LP is scored on its own: its allocation, its successor funds. Another LP than OPERF is
-    left out when all its reports are later than as_of. Not used by the agent yet.
+
+def score_lps(conn: sqlite3.Connection, as_of: date,
+              lps: Sequence[str] | None = None) -> list[tuple[str, FundScore]]:
+    """(LP, score) of every candidate of the chosen LPs (default: all), best first.
+
+    Each LP is scored on its own: its allocation, its successor funds. An LP without a report on
+    or before as_of is left out.
     """
-    lps = ["OPERF", *(lp for lp, report in latest_lp_reports(conn, as_of).items() if report)]
-    scores = [(lp, s) for lp in lps
+    reports = lp_reports(conn, as_of)
+    scores = [(lp, s) for lp in (reports if lps is None else lps) if reports[lp]
               for s in score_funds(as_of, *read_scoring_inputs(conn, as_of, lp))]
     return sorted(scores, key=lambda x: (-x[1].score, -x[1].nav_musd, x[1].fund_key, x[0]))
 
 
-def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
-    """All funds of a manager (case-insensitive), oldest vintage first.
+def _other_lp_history(conn: sqlite3.Connection, manager: str, lp: str, report: date
+                      ) -> list[dict]:
+    """Funds of a manager in one report of another LP, as in get_manager_history."""
+    rows = conn.execute(
+        "SELECT o.lp, o.fund_key, o.fund_name, fp.series, fp.series_number, o.vintage, "
+        "o.vintage_source, o.nav_musd AS latest_nav_musd, o.as_of AS latest_as_of, "
+        "o.source_file, o.source_pages "
+        "FROM other_lp_funds o JOIN fund_profiles fp ON fp.fund_key = o.fund_key "
+        "WHERE fp.manager = ? COLLATE NOCASE AND o.lp = ? AND o.as_of = ? "
+        "ORDER BY o.vintage IS NULL, o.vintage, o.fund_key",
+        (manager, lp, report.isoformat()),
+    )
+    return [_with_source_page(dict(r)) for r in rows]
+
+
+def get_manager_history(conn: sqlite3.Connection, manager: str,
+                        lps: Sequence[str] = OPERF_ONLY, as_of: date | None = None) -> dict:
+    """All funds of a manager (case-insensitive) held by the chosen LPs, oldest vintage first
+    for each LP. Only reports dated as_of (default: the latest) or earlier are read.
 
     source_file and source_page locate the latest row of each fund (latest_nav_musd).
     If none match, similar_managers lists up to 5 managers whose name contains the
     first word of the requested name.
     """
     manager = manager.strip()
+    as_of = as_of or latest_report_date(conn)
+    until = as_of.isoformat()
     rows = conn.execute(
-        "SELECT fl.fund_key, fl.fund_name, fp.series, fp.series_number, fl.vintage, "
-        "p.nav_musd AS latest_nav_musd, fl.latest_as_of, fl.first_sold_as_of, "
+        "SELECT p.fund_key, p.fund_name, fp.series, fp.series_number, p.vintage, "
+        "p.nav_musd AS latest_nav_musd, p.as_of AS latest_as_of, "
+        "(SELECT MIN(s.as_of) FROM positions s WHERE s.fund_key = p.fund_key "
+        " AND s.sold_secondary = 1 AND s.as_of <= ?) AS first_sold_as_of, "
         "p.source_file, p.source_page "
-        "FROM fund_profiles fp JOIN fund_latest fl ON fl.fund_key = fp.fund_key "
-        "JOIN positions p ON p.id = (SELECT id FROM positions WHERE fund_key = fl.fund_key "
-        " AND as_of = fl.latest_as_of ORDER BY id LIMIT 1) "
+        "FROM fund_profiles fp JOIN positions p ON p.id = "
+        "(SELECT id FROM positions WHERE fund_key = fp.fund_key AND as_of <= ? "
+        " ORDER BY as_of DESC, id LIMIT 1) "
         "WHERE fp.manager = ? COLLATE NOCASE "
-        "ORDER BY fl.vintage, fl.fund_key",
-        (manager,),
-    ).fetchall()
+        "ORDER BY p.vintage, p.fund_key",
+        (until, until, manager),
+    ).fetchall() if "OPERF" in lps else []
+    funds = [{"lp": "OPERF", **dict(r)} for r in rows]
+    reports = lp_reports(conn, as_of)
+    others = {lp: reports[lp] for lp in lps if lp != "OPERF" and reports[lp]}
+    for lp, report in others.items():
+        funds += _other_lp_history(conn, manager, lp, report)
     similar: list[str] = []
-    if not rows and manager.split():
+    if not funds and manager.split():
         word = manager.split()[0]
         # Escape LIKE wildcards so "%" or "_" in the name match literally.
         escaped = word.replace("!", "!!").replace("%", "!%").replace("_", "!_")
@@ -135,12 +208,15 @@ def get_manager_history(conn: sqlite3.Connection, manager: str) -> dict:
             r[0]
             for r in conn.execute(
                 "SELECT DISTINCT fp.manager FROM fund_profiles fp "
-                "JOIN fund_latest fl ON fl.fund_key = fp.fund_key "  # OPERF funds only
-                "WHERE fp.manager LIKE ? ESCAPE '!' ORDER BY fp.manager LIMIT 5",
-                (f"%{escaped}%",),
+                "WHERE fp.manager LIKE ? ESCAPE '!' AND ("
+                "(? AND fp.fund_key IN (SELECT fund_key FROM positions WHERE as_of <= ?)) "
+                "OR fp.fund_key IN (SELECT fund_key FROM other_lp_funds "
+                f"WHERE as_of <= ? AND {_in('lp', list(others))})) "
+                "ORDER BY fp.manager LIMIT 5",
+                (f"%{escaped}%", "OPERF" in lps, until, until, *others),
             )
         ]
-    return {"manager": manager, "funds": [dict(r) for r in rows], "similar_managers": similar}
+    return {"manager": manager, "funds": funds, "similar_managers": similar}
 
 
 class ManagerHistoryInput(BaseModel):
@@ -151,9 +227,9 @@ class ManagerHistoryInput(BaseModel):
 MANAGER_HISTORY_TOOL = {
     "name": "get_manager_history",
     "description": (
-        "All funds of one manager in the OPERF portfolio, by vintage, with latest NAV, "
-        "the source file and page of that latest row, and the first quarter a fund was "
-        "reported sold. If no fund matches, funds is empty and "
+        "All funds of one manager held by the LPs of the ranking, one row per LP and fund, by "
+        "vintage, with latest NAV, the source file and page of that latest row, and for OPERF "
+        "the first quarter a fund was reported sold. If no fund matches, funds is empty and "
         "similar_managers suggests close manager names."
     ),
     "input_schema": ManagerHistoryInput.model_json_schema(),

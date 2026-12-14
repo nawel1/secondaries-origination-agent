@@ -3,7 +3,7 @@
 import json
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -18,13 +18,14 @@ from src.schemas import Mandate
 from src.scoring import MIN_NAV_MUSD
 from src.tools import (
     MANAGER_HISTORY_TOOL,
+    OPERF_ONLY,
     ManagerHistoryInput,
     get_manager_history,
     score_positions,
 )
 
 MANDATE_PROMPT_PATH = Path("prompts/mandate_v4.md")
-AGENT_PROMPT_PATH = Path("prompts/agent_v4.md")
+AGENT_PROMPT_PATH = Path("prompts/agent_v5.md")
 MAX_TOKENS = 4096
 TOP_N = 10  # funds returned by the ranking
 
@@ -132,17 +133,21 @@ def _record(name: str, tool_input: dict, call: Callable[[], Any]) -> AgentStep:
                      duration_s=time.perf_counter() - start)
 
 
-def _rank(conn: sqlite3.Connection, mandate: Mandate, as_of: date) -> AgentStep:
+def _rank(conn: sqlite3.Connection, mandate: Mandate, as_of: date, lps: Sequence[str]
+          ) -> AgentStep:
     """Rank the candidates with the parsed mandate and the run's report date."""
-    tool_input = {"mandate": mandate.model_dump(), "as_of": as_of.isoformat(), "top_n": TOP_N}
+    tool_input = {"mandate": mandate.model_dump(), "as_of": as_of.isoformat(), "top_n": TOP_N,
+                  "lps": list(lps)}
     return _record("score_positions", tool_input,
-                   lambda: score_positions(conn, mandate, as_of, TOP_N))
+                   lambda: score_positions(conn, mandate, as_of, TOP_N, lps))
 
 
-def _manager_history(conn: sqlite3.Connection, block: Any) -> dict:
+def _manager_history(conn: sqlite3.Connection, block: Any, lps: Sequence[str], as_of: date
+                     ) -> dict:
     if block.name != MANAGER_HISTORY_TOOL["name"]:
         raise ValueError(f"unknown tool: {block.name!r}")
-    return get_manager_history(conn, ManagerHistoryInput.model_validate(block.input).manager)
+    manager = ManagerHistoryInput.model_validate(block.input).manager
+    return get_manager_history(conn, manager, lps, as_of)
 
 
 def _tool_result(block: Any, step: AgentStep) -> dict:
@@ -170,8 +175,12 @@ def run_agent(
     as_of: date | None = None,
     max_steps: int = 8,
     prices: dict[str, tuple[float, float]] = PRICES_PER_MTOK,
+    lps: Sequence[str] = OPERF_ONLY,
 ) -> AgentRun:
-    """Run the agent on one mandate. Always returns an AgentRun, even on failure."""
+    """Run the agent on one mandate. Always returns an AgentRun, even on failure.
+
+    lps: LPs whose positions are ranked.
+    """
     start = time.perf_counter()
     run = AgentRun(run_id=uuid4().hex, started_at=datetime.now(UTC), model=model,
                    mandate_text=mandate_text)
@@ -189,7 +198,7 @@ def run_agent(
             run.answer = no_criteria_answer(run.mandate)
             return _finish(run, model, prices, start)
         run.as_of = as_of or latest_report_date(conn)
-        ranking = _rank(conn, run.mandate, run.as_of)
+        ranking = _rank(conn, run.mandate, run.as_of, lps)
         run.steps.append(ranking)
         if ranking.error:
             run.status, run.error = "error", ranking.error
@@ -220,7 +229,8 @@ def run_agent(
             for block in response.content:
                 if block.type == "tool_use":
                     step = _record(block.name, block.input,
-                                   lambda block=block: _manager_history(conn, block))
+                                   lambda block=block: _manager_history(
+                                       conn, block, lps, run.as_of))
                     run.steps.append(step)
                     results.append(_tool_result(block, step))
             messages.append({"role": "user", "content": results})
