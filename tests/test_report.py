@@ -10,7 +10,9 @@ from src.report import (
     coverage,
     criteria,
     export_markdown,
+    fund_label,
     global_note,
+    held_by_line,
     plain,
     ranked_table,
     ranking_markdown,
@@ -281,22 +283,110 @@ def test_shortlist_rows_new_run():
     saved = {"fund b": {"decision": "shortlist", "note": "call GP"}}
     first, second = shortlist_rows(ranked_table(_new_run()), saved)
     assert first == {
-        "#": 1, "Fund": "Fund C (corrected)", "Manager": "Manager fund c",
+        "#": 1, "Fund": "Fund C (corrected) · Manager fund c",
         "Region": "North America", "Strategy": "", "Vintage": 2014, "NAV $M": 20.0, "TVPI": 1.5, "Score": 0.9,
         "Why": "12 years old", "Source": "2026Q2 p.2",
         "Decision": "undecided", "Note": "",
     }
-    assert (second["Fund"], second["Why"]) == ("Fund B", "9 years old")
+    assert (second["Fund"], second["Why"]) == ("Fund B · Manager fund b", "9 years old")
     assert (second["Decision"], second["Note"]) == ("keep", "call GP")
 
 
 def test_shortlist_rows_old_run_takes_details_from_the_search():
     rows = shortlist_rows(ranked_table(SCORED_RUN), {"fund a": {"decision": "reject", "note": ""}})
     assert [(r["#"], r["Fund"], r["Region"], r["Decision"]) for r in rows] == [
-        (1, "Fund C", "North America", "undecided"),
-        (2, "Fund B", "North America", "undecided"),
-        (3, "Fund A (corrected)", "North America", "drop"),
+        (1, "Fund C · Manager fund c", "North America", "undecided"),
+        (2, "Fund B · Manager fund b", "North America", "undecided"),
+        (3, "Fund A (corrected) · Manager fund a", "North America", "drop"),
     ]
+
+
+@pytest.mark.parametrize(("name", "manager", "label"), [
+    ("NOAL", "BRG (formerly Novalpina Capital)", "NOAL · BRG (formerly Novalpina Capital)"),
+    ("USV 2016", "Union Square Ventures", "USV 2016 · Union Square Ventures"),
+    ("WLR Recovery Fund V", "WL Ross & Co.", "WLR Recovery Fund V · WL Ross & Co."),
+    ("KKR Asian Fund III", "KKR", "KKR Asian Fund III"),
+    ("Apax VIII USD", "Apax Partners", "Apax VIII USD"),
+    ("Riverside Europe Fund IV", "The Riverside Company", "Riverside Europe Fund IV"),
+    ("Asia Pacific Trust", "Unknown", "Asia Pacific Trust"),
+    ("Fund A", None, "Fund A"),  # old run, no data
+])
+def test_fund_label_adds_the_manager_only_when_the_name_lacks_it(name, manager, label):
+    fund = {"fund_name": name, "manager": manager, "corrected_fields": []}
+    assert fund_label(fund) == label
+
+
+@pytest.mark.parametrize(("name", "manager", "label"), [
+    ("NOAL", "BRG (formerly Novalpina Capital)",
+     "NOAL (corrected) · BRG (formerly Novalpina Capital)"),
+    ("KKR Asian Fund III", "KKR", "KKR Asian Fund III (corrected)"),
+])
+def test_fund_label_puts_the_corrected_marker_before_the_manager(name, manager, label):
+    fund = {"fund_name": name, "manager": manager, "corrected_fields": ["series"]}
+    assert fund_label(fund) == label
+
+
+RUN_DATE = date(2026, 6, 30)
+
+
+def _wsib(as_of: date | None = date(2026, 6, 30), unmatched: int = 0, **funds: dict) -> list[dict]:
+    return [{"lp": "WSIB", "as_of": as_of, "unmatched": unmatched,
+             "funds": {k.replace("_", " "): f for k, f in funds.items()}}]
+
+
+def _held(nav: float, *pages: int, parallel: bool = False) -> dict:
+    return {"nav_musd": nav, "parallel": parallel, "positions": [
+        {"fund_name": f"WSIB fund {p}", "source_file": "wsib_2026Q2.pdf", "source_page": p}
+        for p in pages]}
+
+
+SHORTLIST_ALL = {f"fund {x}": {"decision": "shortlist", "note": ""} for x in "abc"}
+
+
+@pytest.mark.parametrize("make_run", [lambda: SCORED_RUN, _new_run])  # old and new run formats
+def test_also_held_by_in_table_and_export(make_run):
+    run = make_run()
+    rows = ranked_table(run)
+    holdings = _wsib(fund_c=_held(1474.83, 5, parallel=True), fund_b=_held(140.48, 2, 3),
+                     fund_z=_held(9.0, 1))
+    table = shortlist_rows(rows, {}, holdings)
+    assert [r["Also held by"] for r in table][:2] == ["WSIB 1,474.8*", "WSIB 140.5"]
+    assert all(r["Also held by"] == "" for r in table[2:])  # fund a
+    # Only a column is added: same funds, same order, same scores.
+    assert [{k: v for k, v in r.items() if k != "Also held by"} for r in table] == (
+        shortlist_rows(rows, {}))
+
+    md = export_markdown(run, SHORTLIST_ALL, holdings)
+    assert "| Source | Also held by | Note |" in md
+    assert ("| WSIB $1,474.8M at 2026-06-30, parallel vehicle (WSIB fund 5), "
+            "wsib_2026Q2.pdf p.5 |") in md
+    assert ("| WSIB $140.5M at 2026-06-30, 2 positions, wsib_2026Q2.pdf p.2, "
+            "wsib_2026Q2.pdf p.3 |") in md
+    assert f"WSIB (report 2026-06-30) holds 2 of these {len(rows)} funds." in md
+    assert "| Manager fund c |" in md  # the export keeps the Manager column
+
+
+def test_also_held_by_line():
+    rows = ranked_table(_new_run())
+    plain_only = held_by_line(rows, _wsib(fund_b=_held(1.0, 2)), RUN_DATE, marker=True)
+    assert plain_only == ("Also held by: WSIB (report 2026-06-30) holds 1 of these 2 funds. "
+                          "WSIB's NAV in $M. Blank: no current WSIB position found.")
+    parallel = _wsib(unmatched=3, fund_b=_held(1.0, 2, parallel=True))
+    assert held_by_line(rows, parallel, RUN_DATE, marker=True).endswith(
+        "3 WSIB funds are not matched yet. * parallel vehicle of the same fund.")
+    assert "*" not in held_by_line(rows, parallel, RUN_DATE)  # the export says it in words
+    assert held_by_line(rows, [], RUN_DATE) == ""
+
+
+def test_run_dated_before_every_report_of_the_other_lp():
+    run = _new_run().model_copy(update={"as_of": date(2024, 3, 31)})
+    holdings = _wsib(as_of=None)
+    line = "Also held by: no WSIB report on or before 2024-03-31."
+    assert held_by_line(ranked_table(run), holdings, run.as_of, marker=True) == line
+    assert "Also held by" not in shortlist_rows(ranked_table(run), {}, holdings)[0]
+    md = export_markdown(run, SHORTLIST_ALL, holdings)
+    assert line in md
+    assert "| Source | Note |" in md
 
 
 @pytest.mark.parametrize(("fund", "label"), [
@@ -330,7 +420,7 @@ def test_strategy_shown_in_table_and_export_for_new_and_old_runs():
     ])
     for run in (new, old):
         [row] = shortlist_rows(ranked_table(run), {})
-        assert list(row)[3:5] == ["Region", "Strategy"]
+        assert list(row)[2:4] == ["Region", "Strategy"]
         assert row["Strategy"] == "Buyout · co-invest"
         md = export_markdown(run, {"fund c": {"decision": "shortlist", "note": ""}})
         assert "| 1 | Fund C | Manager fund c | North America | Buyout · co-invest | 2014 |" in md

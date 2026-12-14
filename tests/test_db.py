@@ -7,9 +7,11 @@ import pytest
 from src.db import (
     create_schema,
     insert_allocation,
+    insert_fund_match,
     insert_fund_profile,
     insert_other_lp_position,
     insert_position,
+    read_other_holdings,
     read_scoring_inputs,
     report_dates,
 )
@@ -153,3 +155,53 @@ def test_each_lp_goes_to_its_own_table():
         insert_position(conn, wsib, [])
     with pytest.raises(ValueError, match="positions table"):
         insert_other_lp_position(conn, operf)
+
+
+def _add_wsib(conn, name: str, nav: float, key: str | None, kind: str | None = "same",
+              as_of: date = date(2026, 6, 30), page: int = 2) -> None:
+    insert_other_lp_position(conn, make_position(
+        lp="WSIB", fund_name=name, vintage=None, nav_musd=nav, as_of=as_of,
+        source_file="wsib.pdf", source_page=page))
+    conn.execute("DELETE FROM fund_matches WHERE fund_name = ?", (name,))
+    insert_fund_match(conn, {
+        "lp": "WSIB", "fund_name": name, "fund_key": key, "match_type": kind if key else None,
+        "confidence": None, "method": "code", "reason": None})
+
+
+def test_other_holdings_sum_rows_and_keep_positive_totals():
+    conn = _db()
+    _add_wsib(conn, "Fund A", 89.1, "fund a")
+    _add_wsib(conn, "Fund A - Second Commitment", 51.4, "fund a", "parallel_vehicle", page=3)
+    _add_wsib(conn, "Fund B", 0.0, "fund b")
+    _add_wsib(conn, "Fund C", -4.7, "fund c")
+    _add_wsib(conn, "Fund D", 10.0, None)  # decided: not held by OPERF
+    _add_wsib(conn, "Fund E", 10.0, "fund e")
+    conn.execute("DELETE FROM fund_matches WHERE fund_name = 'Fund E'")  # still to be matched
+
+    [wsib] = read_other_holdings(conn, date(2026, 6, 30))
+    assert (wsib["lp"], wsib["as_of"], wsib["unmatched"]) == ("WSIB", date(2026, 6, 30), 1)
+    assert list(wsib["funds"]) == ["fund a"]
+    fund = wsib["funds"]["fund a"]
+    assert fund["nav_musd"] == pytest.approx(140.5)
+    assert fund["parallel"] is True
+    assert [p["source_page"] for p in fund["positions"]] == [2, 3]
+
+
+@pytest.mark.parametrize(("run_date", "report", "nav"), [
+    (date(2025, 9, 30), None, None),  # before the first report
+    (date(2025, 12, 31), date(2025, 12, 31), 1.0),
+    (date(2026, 3, 31), date(2025, 12, 31), 1.0),  # never the later report
+    (date(2026, 6, 30), date(2026, 6, 30), 2.0),
+    (date(2026, 9, 30), date(2026, 6, 30), 2.0),
+])
+def test_other_holdings_use_the_latest_report_up_to_the_run_date(run_date, report, nav):
+    conn = _db()
+    _add_wsib(conn, "Fund A", 1.0, "fund a", as_of=date(2025, 12, 31))
+    _add_wsib(conn, "Fund A", 2.0, "fund a", as_of=date(2026, 6, 30))
+    [wsib] = read_other_holdings(conn, run_date)
+    assert wsib["as_of"] == report
+    assert wsib["funds"].get("fund a", {}).get("nav_musd") == nav
+
+
+def test_other_holdings_without_another_lp():
+    assert read_other_holdings(_db(), date(2026, 6, 30)) == []

@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.agent import run_agent
-from src.db import connect_readonly, report_dates
+from src.db import connect_readonly, read_other_holdings, report_dates
 from src.extract import make_client
 from src.report import (
     DECISION_LABELS,
@@ -15,6 +15,7 @@ from src.report import (
     criteria,
     export_markdown,
     global_note,
+    held_by_line,
     plain,
     ranked_table,
     shortlist_rows,
@@ -113,8 +114,12 @@ if run_id:
         st.markdown(plain(f"**Context for all funds:** {'; '.join(shared)}"))
 
     # Shortlist
+    # Looked up now, not saved with the run: the current matches also apply to old runs.
+    holdings = read_other_holdings(conn, run.as_of) if rows else []
     if rows:
-        table = shortlist_rows(rows, validations)
+        table = shortlist_rows(rows, validations, holdings)
+        if line := held_by_line(rows, holdings, run.as_of, marker=True):
+            st.caption(plain(line))
         st.caption("Double-click a Decision or Note cell to edit. Changes are saved automatically.")
         st.data_editor(
             table,
@@ -128,11 +133,12 @@ if run_id:
             column_config={
                 "#": st.column_config.NumberColumn(width=30),
                 "Fund": st.column_config.TextColumn(width=170),
-                "Manager": st.column_config.TextColumn(width=95),
                 "Region": st.column_config.TextColumn(width=98),
                 "Strategy": st.column_config.TextColumn(width=135),
                 "Vintage": st.column_config.NumberColumn(width=62, format="%d"),
                 "NAV $M": st.column_config.NumberColumn(width=62, format="%.1f"),
+                "Also held by": st.column_config.TextColumn(
+                    width=100, help="Other LP and its NAV in $M. * parallel vehicle"),
                 "TVPI": st.column_config.NumberColumn(
                     width=55, format="%.2fx", help="Computed: (distributed + NAV) / contributed"),
                 "Score": st.column_config.NumberColumn(
@@ -171,7 +177,7 @@ if run_id:
 
     st.download_button(
         "Download shortlist (Markdown)",
-        export_markdown(run, get_validations(runs_conn, run_id)),
+        export_markdown(run, get_validations(runs_conn, run_id), holdings),
         file_name=f"shortlist_{run_id[:8]}.md",
         mime="text/markdown",
     )

@@ -285,6 +285,48 @@ def read_scoring_inputs(
     return positions, profiles, allocation
 
 
+def read_other_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
+    """What each other LP holds, from its latest report dated as_of or earlier.
+
+    One item per LP: {"lp", "as_of", "unmatched", "funds"}. as_of is None when every report is
+    later. unmatched counts the funds with no row in fund_matches. funds: {OPERF fund_key:
+    {"nav_musd", "parallel", "positions"}}, with the NAV of all its rows added up and only if
+    it is positive; parallel is True if any row is a parallel vehicle.
+    """
+    conn.row_factory = sqlite3.Row
+    holdings = []
+    for (lp,) in conn.execute("SELECT DISTINCT lp FROM other_lp_positions ORDER BY lp").fetchall():
+        report = conn.execute(
+            "SELECT MAX(as_of) FROM other_lp_positions WHERE lp = ? AND as_of <= ?",
+            (lp, as_of.isoformat()),
+        ).fetchone()[0]
+        rows = conn.execute(
+            "SELECT o.fund_name, o.nav_musd, o.source_file, o.source_page, "
+            "m.fund_key, m.match_type, m.method "
+            "FROM other_lp_positions o "
+            "LEFT JOIN fund_matches m ON m.lp = o.lp AND m.fund_name = o.fund_name "
+            "WHERE o.lp = ? AND o.as_of = ? ORDER BY o.id",
+            (lp, report),
+        ).fetchall()
+        funds: dict[str, dict] = {}
+        for r in rows:
+            if r["fund_key"] is None:
+                continue
+            fund = funds.setdefault(
+                r["fund_key"], {"nav_musd": 0.0, "parallel": False, "positions": []})
+            fund["nav_musd"] += r["nav_musd"]
+            fund["parallel"] |= r["match_type"] == "parallel_vehicle"
+            fund["positions"].append(
+                {k: r[k] for k in ("fund_name", "source_file", "source_page")})
+        holdings.append({
+            "lp": lp,
+            "as_of": date.fromisoformat(report) if report else None,
+            "unmatched": sum(r["method"] is None for r in rows),
+            "funds": {k: f for k, f in funds.items() if f["nav_musd"] > 0},
+        })
+    return holdings
+
+
 def connect_readonly(path: str | Path) -> sqlite3.Connection:
     """Open an existing database read-only; rows are sqlite3.Row."""
     conn = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)

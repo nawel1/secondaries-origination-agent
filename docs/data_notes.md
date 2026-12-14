@@ -176,6 +176,21 @@ Same investment date and commitment before and after:
   ablation call (40 funds) cost $0.06. Results: eval/results/match_eval.md.
 - HarbourVest International PEP II: the OPERF name does not say whether it is the Direct or
   the Partnership fund, so Claude answers none for both WSIB rows, with low confidence.
+  Corrected by hand: both rows are matched to it, because OPERF reports the two funds on one line
+  (its figures match a ~80/20 mix of the WSIB ones).
+- Known limitation: the code does not read "HIPEP" as HarbourVest International PEP, so these
+  WSIB rows get no candidate and are answered none without reaching Claude. No effect in Q2 2026:
+  WSIB's three HIPEP rows are funds V and VI, and OPERF holds only PEP I to III. If a HIPEP
+  fund held by both appears, add it to data/eval/fund_matches_corrections.csv.
+
+### "Also held by" in the app and the export
+- Information only: the score, the ranking and the agent do not use it.
+- Holdings are looked up when a run is displayed, not saved with it: an old run shows the
+  current matches, and a later correction or WSIB report can change what it shows.
+- The WSIB report used is the latest one dated on or before the run's report date. If there is
+  none, the column is left out and a line says so.
+- The rows of one fund (second commitment, secondary purchase) are added up. The fund is shown
+  only if the total NAV is positive, and marked if any row is a parallel vehicle.
 
 ## Extraction
 - OPERF is read by Claude (src/extract.py), WSIB by a parser (src/wsib.py): its table is regular
