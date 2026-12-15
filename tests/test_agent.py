@@ -283,7 +283,7 @@ def test_parse_mandate_uses_the_given_prompt(tmp_path):
 
     assert calls[0]["system"] == "Test mandate prompt."
     assert calls[1]["system"].startswith("# Role")
-    assert "latin_america" in calls[1]["system"]  # default is mandate_v6
+    assert "latin_america" in calls[1]["system"]  # default is mandate_v7
 
 
 # One valid value per filter field; a new Mandate field fails here until it is added.
@@ -435,21 +435,23 @@ def test_each_run_records_both_prompts(conn, tmp_path, mandate):
     runs_conn = init_runs_db(tmp_path / "runs.db")
     save_run(runs_conn, run)
     saved = load_run(runs_conn, run.run_id)
-    assert saved.mandate_prompt == MANDATE_PROMPT_PATH.stem == "mandate_v6"
+    assert saved.mandate_prompt == MANDATE_PROMPT_PATH.stem == "mandate_v7"
     assert saved.agent_prompt == AGENT_PROMPT_PATH.stem
 
 
 @pytest.mark.parametrize(("name", "digest"), [
     ("mandate_v5", "9d6f53c216f7696334cfb0104009cb0335a898dc34023f81d6acfd453290f2ad"),
     ("mandate_v6", "281c2627415177d834ab987002e0ad18f795693f128d6c25f07aa32e03615f7b"),
+    ("mandate_v7", "54ab1412f5337079e9e419e1eb73b99481f3e72246931967ba13f3da12e7bee2"),
 ])
 def test_used_prompt_is_unchanged(name, digest):
     text = load_prompt(Path(f"prompts/{name}.md")).replace("\r\n", "\n")
     assert hashlib.sha256(text.encode()).hexdigest() == digest
 
 
-def test_mandate_v6_examples_are_not_in_the_test_mandates():
-    prompt = load_prompt(Path("prompts/mandate_v6.md"))
+@pytest.mark.parametrize("name", ["mandate_v6", "mandate_v7"])
+def test_examples_are_not_in_the_test_mandates(name):
+    prompt = load_prompt(Path(f"prompts/{name}.md"))
     assert "include_funds" in prompt
     assert not re.search(r"Silver Lake|Rh[oô]ne|Vista|KKR|BCP|NOAL|General Atlantic|Francisco"
                          r"|Cinven (?:Fund )?VI|latest", prompt)

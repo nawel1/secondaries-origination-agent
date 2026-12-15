@@ -446,12 +446,20 @@ not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.ans
   and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the
   2026 target does not change, the later ones are lower).
 
-Mandates (mandate_v5), eval/results/mandate_eval_*_mandate_v5_*.md:
-- Sonnet: 40 of 40 mandates fully correct. Haiku: 39 of 40; on "Tail-end positions: funds older than
-  10 years" it applies the age but also reports "tail-end" as unsupported, as with mandate_v4.
-- These are development cases: the prompt was written from some of them, and its examples "nothing
-  from TPG", "global buyout funds" and "any region" are close to three of them. A new held-out set
-  is needed.
+Mandates (mandate_v7, the last version before the held-out set),
+eval/results/mandate_eval_*_mandate_v7_*.md:
+- Sonnet: 51 of 52 mandates fully correct. Haiku: 50 of 52. One run per mandate and model, and
+  results vary between runs: on "Tail-end positions: funds older than 10 years" Haiku also
+  reported "tail-end" as unsupported with mandate_v4, v5 and v6, not with v7.
+- A mandate that is only a fund name with no number or generic word ("NOAL") is read as a manager
+  by both models. The manager is reported as not found and nothing is ranked. "NOAL fund" was not
+  tested.
+- Haiku copied "All KKR Asian funds" with "All": the code then reports an unknown fund instead of
+  listing the funds of the family. Nothing is ranked in either case.
+- These are development cases: the prompt was written from some of them. Its examples "nothing
+  from TPG", "global buyout funds" and "any region" are close to three of them, and the two
+  sentences added in mandate_v7 come from two failures of mandate_v6 (mandates 8 and 9 of
+  mandates_v6.jsonl). A new held-out set is needed.
 - "Tail-end" alone is not a criterion: the buyer must give an age or a vintage.
 - The structure of a mandate is near the limit of what the API compiles ("Schema is too complex").
   Every field is required in the schema sent to it (src/schemas.py); 17 optional fields were

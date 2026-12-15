@@ -24,7 +24,7 @@ The code parses the mandate, ranks every candidate (score_positions) and passes 
 ranking to the model, whose only tool is get_manager_history. Runs and decisions are
 stored in data/runs.db.
 Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
-classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v6, agent_v6.
+classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v7, agent_v6.
 
 ## Rules
 - The LLM extracts, classifies and explains. Code computes and ranks. The model may
