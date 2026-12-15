@@ -359,7 +359,8 @@ def read_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
     One item per LP: {"lp", "as_of", "unmatched", "funds"}. as_of is None when every report is
     later. unmatched counts the funds with no row in fund_matches. funds: {OPERF fund_key:
     {"nav_musd", "parallel", "positions"}}, with the NAV of all its rows added up and only if
-    it is positive; parallel is True if any row is a parallel vehicle.
+    it is positive; parallel is True if any row is a parallel vehicle. sold: {fund_key: first
+    report that marked it sold}, for the funds OPERF no longer holds (WSIB marks no sale).
     """
     conn.row_factory = sqlite3.Row
     operf = {
@@ -367,7 +368,12 @@ def read_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
             {k: r[k] for k in ("fund_name", "source_file", "source_page")}]}
         for r in conn.execute("SELECT * FROM positions WHERE as_of = ? AND nav_musd > 0 "
                               "AND sold_secondary = 0", (as_of.isoformat(),))}
-    holdings = [{"lp": "OPERF", "as_of": as_of, "unmatched": 0, "funds": operf}]
+    sold = {
+        r[0]: date.fromisoformat(r[1])
+        for r in conn.execute("SELECT fund_key, MIN(as_of) FROM positions WHERE sold_secondary = 1 "
+                              "AND as_of <= ? GROUP BY fund_key", (as_of.isoformat(),))
+        if r[0] not in operf}
+    holdings = [{"lp": "OPERF", "as_of": as_of, "unmatched": 0, "funds": operf, "sold": sold}]
     for lp, report in latest_lp_reports(conn, as_of).items():
         rows = conn.execute(
             "SELECT o.fund_name, o.nav_musd, o.source_file, o.source_page, "
@@ -392,6 +398,7 @@ def read_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
             "as_of": report,
             "unmatched": sum(r["method"] is None for r in rows),
             "funds": {k: f for k, f in funds.items() if f["nav_musd"] > 0},
+            "sold": {},
         })
     return holdings
 

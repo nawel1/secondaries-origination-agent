@@ -216,3 +216,23 @@ def test_operf_holdings_leave_out_sold_and_empty_positions():
     assert list(operf["funds"]) == ["fund a"]
     assert operf["funds"]["fund a"]["positions"][0]["source_file"] == "operf_pe_2026Q2.pdf"
     assert read_holdings(conn, date(2026, 3, 31))[0]["funds"] == {}  # never a later report
+
+
+def test_operf_holdings_give_the_first_quarter_marked_sold():
+    conn = _db()
+    for as_of, name, nav, sold in ((date(2021, 3, 31), "Fund S", 0.0, True),
+                                   (date(2021, 6, 30), "Fund S", 0.0, True),
+                                   (date(2026, 3, 31), "Fund T", 0.0, True),
+                                   (date(2026, 6, 30), "Fund H", 5.0, False)):
+        insert_position(conn, make_position(fund_name=name, nav_musd=nav, as_of=as_of,
+                                            sold_secondary=sold), [])
+    [operf] = read_holdings(conn, date(2026, 6, 30))
+    assert operf["sold"] == {"fund s": date(2021, 3, 31), "fund t": date(2026, 3, 31)}
+    assert read_holdings(conn, date(2025, 12, 31))[0]["sold"] == {"fund s": date(2021, 3, 31)}
+
+
+def test_other_lps_have_no_sold_marker():
+    conn = _db()
+    _add_wsib(conn, "Fund A", 0.0, "fund a")
+    _, wsib = read_holdings(conn, date(2026, 6, 30))
+    assert wsib["sold"] == {}

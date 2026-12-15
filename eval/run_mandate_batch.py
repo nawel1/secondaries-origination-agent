@@ -2,7 +2,7 @@
 
 Run from the project root:
     python -m eval.run_mandate_batch --model MODEL [--input data/eval/mandates.jsonl]
-        [--lp OPERF WSIB] [--runs-db PATH]
+        [--lp OPERF] [--runs-db PATH]   (default: both LPs)
 Each mandate is a full agent run (several API calls).
 """
 
@@ -19,7 +19,7 @@ from src.agent import AgentRun, run_agent
 from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
 from src.runs import init_runs_db, save_run
-from src.tools import OPERF_ONLY
+from src.tools import ALL_LPS
 
 DB_PATH = Path("data/portfolio.db")
 RUNS_DB_PATH = Path("data/runs.db")
@@ -32,7 +32,7 @@ def run_line(case_id: object, run: AgentRun) -> str:
 
 def run_batch(cases: list[dict], client: Anthropic, conn: sqlite3.Connection,
               runs_conn: sqlite3.Connection, model: str,
-              as_of: date | None = None, lps: Sequence[str] = OPERF_ONLY) -> list[AgentRun]:
+              as_of: date | None = None, lps: Sequence[str] = ALL_LPS) -> list[AgentRun]:
     """One run per mandate, in order; every run is saved, failed ones included."""
     runs = []
     for case in cases:
@@ -48,8 +48,8 @@ def main() -> None:
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--input", type=Path, default=INPUT_PATH)
     parser.add_argument("--as-of", type=date.fromisoformat, help="Report date (default: latest).")
-    parser.add_argument("--lp", nargs="+", choices=["OPERF", "WSIB"], default=list(OPERF_ONLY),
-                        help="LPs whose positions are ranked (default: OPERF).")
+    parser.add_argument("--lp", nargs="+", choices=list(ALL_LPS), default=list(ALL_LPS),
+                        help="LPs whose positions are ranked (default: both).")
     parser.add_argument("--runs-db", type=Path, default=RUNS_DB_PATH)
     args = parser.parse_args()
 

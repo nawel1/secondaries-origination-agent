@@ -2,7 +2,7 @@
 
 Run from the project root:
     python -m scripts.run_agent "mandate text" [--as-of 2026-06-30] [--model MODEL]
-        [--lp OPERF WSIB]
+        [--lp OPERF] (default: OPERF WSIB)
 """
 
 import argparse
@@ -14,6 +14,7 @@ from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
 from src.report import criteria, lp_lines, name_details, ranking_markdown
 from src.runs import init_runs_db, save_run
+from src.tools import ALL_LPS
 
 DB_PATH = Path("data/portfolio.db")
 RUNS_DB_PATH = Path("data/runs.db")
@@ -25,8 +26,8 @@ def main() -> None:
     parser.add_argument("--as-of", type=date.fromisoformat, help="Report date (default: latest).")
     parser.add_argument("--model", default=DEFAULT_MODEL,
                         help=f"Model for mandate parsing and the loop (default: {DEFAULT_MODEL}).")
-    parser.add_argument("--lp", nargs="+", choices=["OPERF", "WSIB"], default=["OPERF"],
-                        help="LPs whose positions are ranked (default: OPERF).")
+    parser.add_argument("--lp", nargs="+", choices=list(ALL_LPS), default=list(ALL_LPS),
+                        help="LPs whose positions are ranked (default: both).")
     args = parser.parse_args()
 
     conn = connect_readonly(DB_PATH)

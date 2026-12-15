@@ -12,6 +12,7 @@ from src.schemas import FundScore, Mandate
 from src.scoring import MIN_NAV_MUSD, latest_allocation, score_funds
 
 OPERF_ONLY = ("OPERF",)
+ALL_LPS = ("OPERF", "WSIB")  # default of the app, the command line and the batch
 
 
 def _in(column: str, values: list) -> str:
@@ -37,8 +38,8 @@ def _tvpi_fits(row: dict, mandate: Mandate) -> bool:
 
 def lp_reports(conn: sqlite3.Connection, as_of: date) -> dict[str, date | None]:
     """{LP: date of the report used at as_of}: that date for OPERF, the latest one on or before
-    it for another LP, None if there is none."""
-    return {"OPERF": as_of, **latest_lp_reports(conn, as_of)}
+    it for another LP, None if there is none (also when the LP has no report at all)."""
+    return {**dict.fromkeys(ALL_LPS), "OPERF": as_of, **latest_lp_reports(conn, as_of)}
 
 
 def _matching_rows(conn: sqlite3.Connection, mandate: Mandate, as_of: date,
@@ -113,6 +114,12 @@ def _with_source_page(row: dict) -> dict:
             "source_page": pages[0] if len(pages) == 1 else ", ".join(map(str, pages))}
 
 
+def _round_money(fund: dict) -> dict:
+    """Amounts in $M to one decimal, as in the table: the model copies what it is given."""
+    return {k: round(v, 1) if k.endswith("_musd") and isinstance(v, float) else v
+            for k, v in fund.items()}
+
+
 def _public_position(row: dict) -> dict:
     """A matching row as returned to the agent, with its computed TVPI."""
     position = {k: v for k, v in row.items() if k != "sold_secondary"}
@@ -153,7 +160,8 @@ def score_positions(
         **({"fund_status": {key: {lp: _fund_status(conn, key, lp, reports[lp],
                                                    (lp, key) in candidates) for lp in lps}
                             for key in mandate.include_funds}} if mandate.include_funds else {}),
-        "funds": [{"lp": lp, **s.model_dump(), **_public_position(matched[lp, s.fund_key])}
+        "funds": [_round_money({"lp": lp, **s.model_dump(),
+                                **_public_position(matched[lp, s.fund_key])})
                   for lp, s in scores[:top_n]],
     }
 
@@ -266,7 +274,8 @@ def get_manager_history(conn: sqlite3.Connection, manager: str,
                 (f"%{escaped}%", "OPERF" in lps, until, until, *others),
             )
         ]
-    return {"manager": manager, "funds": funds, "similar_managers": similar}
+    return {"manager": manager, "funds": [_round_money(f) for f in funds],
+            "similar_managers": similar}
 
 
 class ManagerHistoryInput(BaseModel):

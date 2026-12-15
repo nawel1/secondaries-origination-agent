@@ -18,9 +18,11 @@ from src.fund_filter import read_funds
 from src.schemas import FundProfile, Mandate
 from src.scoring import is_candidate
 from src.tools import (
+    ALL_LPS,
     MANAGER_HISTORY_TOOL,
     ManagerHistoryInput,
     _matching_rows,
+    _round_money,
     _tvpi_fits,
     get_manager_history,
     score_lps,
@@ -560,3 +562,22 @@ def test_stored_names_of_a_fund_at_both_lps(two_lps):
     fund = read_funds(two_lps)[SHARED]
     assert fund.name == "Advent International GPE VIII"
     assert "Advent International GPE VIII-B, L.P." in fund.names
+
+
+def test_money_is_rounded_to_one_decimal_for_the_agent(conn):
+    fund = {"lp": "OPERF", "nav_musd": 41.463075, "commitment_musd": 25.0, "vintage": 2015,
+            "tvpi_computed": 1.76, "score": 0.656}
+    assert _round_money(fund) == {**fund, "nav_musd": 41.5}
+    result = score_positions(conn, Mandate())
+    history = get_manager_history(conn, "Advent International")["funds"]
+    for f in result["funds"] + history:
+        for key, value in f.items():
+            if key.endswith("_musd") and value is not None:
+                assert value == round(value, 1), (key, value)
+
+
+def test_both_lps_without_any_wsib_report_rank_operf(conn):
+    """The default is both LPs: a database without WSIB rows still ranks OPERF."""
+    both = score_positions(conn, Mandate(), lps=ALL_LPS)
+    assert both["funds"] == score_positions(conn, Mandate())["funds"]
+    assert both["lps"][1] == {"lp": "WSIB", "report_date": None}

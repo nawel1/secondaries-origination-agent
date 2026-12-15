@@ -23,15 +23,9 @@ SHORT_REASONS = {"no successor fund of the series in the portfolio": "no success
                  "evergreen fund": "evergreen"}
 UNTESTED = ("The score was checked against OPERF's past sales only. WSIB does not mark sold funds, "
             "so its ranking could not be tested.")
-# Width of a letter in the app table, in pixels (Source Sans, 14 px); 7 for the others.
-LETTER_WIDTH = {c: width for width, letters in {
-    3: " ij.,'·", 4: "lIf()-", 5: "tr", 6: "szxc", 8: "AhunbdpqPRCKBTZo", 9: "&DGUNHOQ",
-    10: "wM", 12: "mW", 13: "…"}.items() for c in letters}
-NAME_WIDTH = 137  # pixels of text that fit in the Fund column
-MIN_HEAD = 44  # pixels kept for the start of a name cut in the middle
-CORRECTED, CORRECTED_SHORT = " (corrected)", " (corr.)"
-COMMON_WORDS = {"Fund", "Partners", "Partnership", "Capital", "L.P."}
-FUND_NUMBER_RE = re.compile(r"(?:[IVX]+|\d+)[a-z]?(?:-\w+)?")
+CORRECTED = "¹ "  # before the name, so that a cut-off cell keeps it
+APP_LP_DEFAULT = "All"
+CORRECTED_CAPTION = "¹: classification corrected by hand"
 # Text shown for a source_link (the label is its query string).
 SOURCE_LABEL_RE = r"\?(.*)#page="
 SUPPORTED = ("Supported: strategy, region, vehicle type, vintage, fund age, NAV, TVPI, manager "
@@ -265,58 +259,20 @@ def source_link(fund: dict) -> str:
             f"#page={page}")
 
 
-def _width(text: str) -> int:
-    """Width on screen, in pixels."""
-    return sum(LETTER_WIDTH.get(c, 7) for c in text)
-
-
-def _cut(text: str, room: int) -> str:
-    """Start of text that fits in room, with an ellipsis."""
-    while text and _width(text + "…") > room:
-        text = text[:-1]
-    return text.rstrip() + "…"
-
-
-def short_name(name: str, room: int = NAME_WIDTH) -> str:
-    """Name without its legal suffix; a long one is cut in the middle to keep the fund number.
-
-    E.g. "Affinity Asia Pacific Fund IV, L.P." -> "Affinity Asia P… Fund IV".
-    """
-    name = re.sub(LEGAL_RE.pattern, "", name, flags=re.IGNORECASE).strip()
-    if _width(name) <= room:
-        return name
-    words = name.split()
-    number = next((i for i in range(len(words) - 1, 0, -1) if FUND_NUMBER_RE.fullmatch(words[i])),
-                  None)
-    if number and number < len(words) - 1 and len(_cut(name, room)) > len(
-            " ".join(words[:number + 1])):
-        return _cut(name, room)  # "Genstar VIII Oppor…": the number is in the part kept
-    # The end to keep: from the number ("III-B"), or the last word.
-    start = number or len(words) - 1
-    if _width(" ".join(words[start:])) > room - MIN_HEAD:
-        start = len(words) - 2  # "Series A"
-    # With the word before it when it is short ("Fund IV") or tells two programs apart.
-    longer = _width(" ".join(words[start - 1:]))
-    if start > 1 and longer <= (room // 2 - 8 if words[start - 1] in COMMON_WORDS
-                                else room - MIN_HEAD):
-        start -= 1
-    tail = " ".join(words[start:])
-    return f"{_cut(name, max(room - _width(' ' + tail), MIN_HEAD))} {tail}"
+def short_name(name: str) -> str:
+    """Name without its legal suffix: "Affinity Asia Pacific Fund IV, L.P." -> "Affinity Asia
+    Pacific Fund IV". The table column can be widened to read a long one."""
+    return re.sub(LEGAL_RE.pattern, "", name, flags=re.IGNORECASE).strip()
 
 
 def fund_label(fund: dict) -> str:
     """Short fund name, with the manager when the name does not contain its first word.
 
-    The "(corrected)" marker comes before the manager, so that a cut-off cell keeps it; it is
-    "(corr.)" after a long name.
-    E.g. "KKR Asian Fund III", "NOAL (corrected) · BRG (formerly Novalpina Capital)".
+    "¹" before the name marks a classification corrected by hand (CORRECTED_CAPTION).
+    E.g. "KKR Asian Fund III", "¹ NOAL · BRG (formerly Novalpina Capital)".
     """
     name, manager = fund["fund_name"], fund["manager"]
-    label = short_name(name)
-    if fund["corrected_fields"]:
-        fits = _width(label + CORRECTED) <= NAME_WIDTH
-        label = (label + CORRECTED if fits else
-                 short_name(name, NAME_WIDTH - _width(CORRECTED_SHORT)) + CORRECTED_SHORT)
+    label = (CORRECTED if fund["corrected_fields"] else "") + short_name(name)
     if not manager or manager == "Unknown" or name_tokens(manager)[0] in name_tokens(name):
         return label
     return f"{label} · {manager}"
@@ -327,6 +283,15 @@ def _other_holders(row: dict, holdings: list[dict]) -> list[tuple[dict, dict, bo
     own = next((h["funds"].get(row["fund_key"]) for h in holdings if h["lp"] == row["lp"]), None)
     return [(h, fund, fund["parallel"] or bool(own and own["parallel"])) for h in holdings
             if h["lp"] != row["lp"] and (fund := h["funds"].get(row["fund_key"]))]
+
+
+def _sold_by_others(row: dict, holdings: list[dict], short: bool = False) -> list[str]:
+    """For each other LP that marked the fund sold: "OPERF sold (first marked 2021Q1)", or
+    "OPERF sold" (short, for the app cell: the export gives the quarter)."""
+    return [f"{h['lp']} sold" if short
+            else f"{h['lp']} sold (first marked {first.year}Q{(first.month - 1) // 3 + 1})"
+            for h in holdings
+            if h["lp"] != row["lp"] and (first := h.get("sold", {}).get(row["fund_key"]))]
 
 
 def _holders_to_show(rows: list[dict], holdings: list[dict]) -> list[dict]:
@@ -343,7 +308,11 @@ def holders_line(rows: list[dict], holdings: list[dict], run_date: date,
     if reports:
         held = [_other_holders(r, holdings) for r in rows]
         parts.append(f"{sum(map(bool, held))} of these {len(rows)} positions are also held by "
-                     f"{' or '.join(reports)}. NAV in $M. Blank: no current position found.")
+                     f"{' or '.join(reports)}. NAV in $M.")
+        if any(_sold_by_others(r, holdings) for r in rows):
+            parts.append("OPERF sold: OPERF's reports mark the fund sold; the export gives the "
+                         "first report that marks it. Context only: the score does not change.")
+        parts.append("Blank: no current position found.")
         parts += [f"{h['unmatched']} {h['lp']} funds are not matched yet."
                   for h in others if h["unmatched"]]
         if marker and any(parallel for x in held for _, _, parallel in x):
@@ -352,9 +321,11 @@ def holders_line(rows: list[dict], holdings: list[dict], run_date: date,
 
 
 def _holders(row: dict, holdings: list[dict]) -> str:
-    """Short cell for the app: "WSIB 396.3", "WSIB 474.8*" for a parallel vehicle."""
-    return "; ".join(f"{h['lp']} {fund['nav_musd']:,.1f}{'*' if parallel else ''}"
-                     for h, fund, parallel in _other_holders(row, holdings))
+    """Short cell for the app: "WSIB 396.3", "WSIB 474.8*" for a parallel vehicle,
+    "OPERF sold"."""
+    return "; ".join([f"{h['lp']} {fund['nav_musd']:,.1f}{'*' if parallel else ''}"
+                      for h, fund, parallel in _other_holders(row, holdings)]
+                     + _sold_by_others(row, holdings, short=True))
 
 
 def _holders_full(row: dict, holdings: list[dict]) -> str:
@@ -369,12 +340,23 @@ def _holders_full(row: dict, holdings: list[dict]) -> str:
             parts.append(f"{len(positions)} positions")
         sources = dict.fromkeys(f"{p['source_file']} p.{p['source_page']}" for p in positions)
         cells.append(", ".join([*parts, *sources]))
-    return "; ".join(cells)
+    return "; ".join(cells + _sold_by_others(row, holdings))
 
 
 def position_key(row: dict) -> tuple[str, str]:
     """Key of a decision: the same fund at two LPs is two positions."""
     return row["lp"], row["fund_key"]
+
+
+def lp_choices(lps: list[str]) -> dict[str, tuple[str, ...]]:
+    """Choices of "Positions to rank" in the app: each LP, then all of them (APP_LP_DEFAULT), the
+    default as for the command line and the batch."""
+    return {**{lp: (lp,) for lp in lps}, "All": tuple(lps)}
+
+
+def corrected_caption(rows: list[dict]) -> str:
+    """Caption explaining "¹", when a row of the table has it."""
+    return CORRECTED_CAPTION if any(r["corrected_fields"] for r in rows) else ""
 
 
 def shortlist_rows(rows: list[dict], validations: dict[tuple[str, str], dict],

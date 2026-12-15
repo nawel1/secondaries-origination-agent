@@ -205,20 +205,27 @@ Same investment date and commitment before and after:
 - A run uses the latest WSIB report dated on or before it.
 
 ### LPs in the app and the export
-- The sidebar chooses the LPs to rank in a new run: OPERF (default), WSIB or all. A broad mandate
-  can fill the merged top 10 with OPERF, whose allocation pressure is higher.
+- The sidebar chooses the LPs to rank in a new run: OPERF, WSIB or all (default, as for the command
+  line and the batch; `--lp OPERF` there for OPERF only). A broad mandate can fill the merged top
+  10 with OPERF, whose allocation pressure is higher.
 - Decisions and notes are saved by run, LP and fund: the same fund at two LPs is two positions.
   Runs saved before WSIB was ranked are OPERF runs.
 - "Other holders": the other LP holding the same fund, with its NAV. Information only: the score,
   the ranking and the agent do not use it.
+- For a WSIB position, a fund OPERF no longer holds but marked sold shows "OPERF sold" in the
+  table and "OPERF sold (first marked 2021Q1)" in the export. WSIB marks no sale, so an OPERF position never shows it. 2021Q1 is the first OPERF report: the fund may have been marked before. Q2 2026: 16
+  of the 223 WSIB candidates (6 of them first marked in 2021Q1).
 - Holders are looked up when a run is displayed, not saved with it: an old run shows the
   current matches, and a later correction or WSIB report can change what it shows.
 - The WSIB report used is the latest one dated on or before the run's report date. If there is
   none, a line says so.
 - The rows of one fund (second commitment, secondary purchase) are added up. The fund is shown
   only if the total NAV is positive, and marked if any row is a parallel vehicle.
-- The app table shortens fund names (no legal suffix, long names cut in the middle); the export
-  keeps the printed name.
+- The app table shows the full fund name without its legal suffix. "¹" before the name marks a
+  classification corrected by hand; a caption above the table explains it when a row has it. A
+  long name is cut at the end of the cell: the Fund column (164 px, so that Decision and Note fit
+  at 1500 px) can be widened by dragging. The export keeps the printed name and its wording
+  ("region corrected by hand").
 - "Source" opens the report PDF at the page of the position. Streamlit serves files only from
   the folder static/ (enableStaticServing in .streamlit/config.toml), so the app copies the PDFs
   of data/raw/operf and data/raw/wsib there when the server starts (publish_reports). The copies
@@ -459,7 +466,18 @@ eval/results/mandate_eval_*_mandate_v7_*.md:
 - These are development cases: the prompt was written from some of them. Its examples "nothing
   from TPG", "global buyout funds" and "any region" are close to three of them, and the two
   sentences added in mandate_v7 come from two failures of mandate_v6 (mandates 8 and 9 of
-  mandates_v6.jsonl). A new held-out set is needed.
+  mandates_v6.jsonl).
+- Held-out test of mandate_v7 (data/eval/mandates_heldout_v7.jsonl, 10 mandates written by the
+  user after the prompt was frozen): Sonnet 9 of 10, Haiku 10 of 10. Sonnet read "which fund in
+  taiwan" as regions: asia (and Taiwan as unsupported), so the run would rank Asian funds instead
+  of stopping. The prompt sends a country to unsupported_criteria only in the rule on exclusions.
+- Full runs of held-out mandates 1 to 4 (Sonnet, both LPs, data/runs_heldout_v7.db,
+  eval/results/answer_check_heldout_v7.md): answer_check flags 1 of 108 figures and none of 20
+  citations. The flag is wrong: "NAV of -$0.4M" (TowerBrook Investors VII, WSIB p. 4: -0.446735)
+  is in the data; the check now reads a minus sign before a figure, and gives 0 flags on these
+  runs. The 4 answers were read, not every sentence checked by hand. One answer copies WSIB
+  figures with six decimals ("$41.463075M"): the tools now give the agent amounts in $M to one
+  decimal, as in the table.
 - "Tail-end" alone is not a criterion: the buyer must give an age or a vintage.
 - The structure of a mandate is near the limit of what the API compiles ("Schema is too complex").
   Every field is required in the schema sent to it (src/schemas.py); 17 optional fields were

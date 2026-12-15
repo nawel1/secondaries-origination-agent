@@ -130,7 +130,8 @@ def _word_date(match: re.Match) -> str:
 
 
 def _matches(text: str, values) -> bool:
-    """The figure is one of the values, at the precision it is written with (also in $bn)."""
+    """The figure is one of the values, at the precision it is written with (also in $bn).
+    A negative figure ("-0.4") is rounded as the value is (-0.446735)."""
     figure = float(text.replace(",", ""))
     decimals = len(text.split(".")[1]) if "." in text else 0
     return any(round(v + 1e-9, decimals) == figure
@@ -184,7 +185,9 @@ def check_answer(run: AgentRun) -> tuple[list[Finding], Counter]:
         for pattern in (REPORT, PAGES, DATE_RE, WORD_DATE_RE):
             text = re.sub(pattern, lambda m: " " * len(m[0]), text)
         for m in FIGURE_RE.finditer(text):
-            figure = m[1].rstrip(",")
+            # "-$0.4M": a minus sign, not a hyphen between two figures ("$10-20M").
+            sign = "-" if re.search(r"(?<![\w.])[-\u2212]$", text[:m.start()]) else ""
+            figure = sign + m[1].rstrip(",")
             counts["figures"] += 1
             if _matches(figure, common) or re.search(rf"\b{re.escape(figure)}\b", names):
                 continue

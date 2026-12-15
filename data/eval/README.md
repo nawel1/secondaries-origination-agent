@@ -134,6 +134,8 @@ Mandates with the expected output of the parser, for `python -m eval.mandate_eva
 - mandates_v5.jsonl: 17 development cases for mandate_v5 (managers, TVPI, "globally"). The first 5
   are those of mandates_heldout_agent.jsonl.
 - mandates_v6.jsonl: 12 development cases for mandate_v6 and mandate_v7 (fund names).
+- mandates_heldout_v7.jsonl: 10 held-out mandates for mandate_v7, written by the user after the
+  prompt was frozen, saved as written (typos included) with the user's expected output.
 - Mandate 15 of mandates_v5.jsonl ("KKR North America Fund XI"): the expected output changed with
   mandate_v6, because the fund filter now exists. It was an unsupported criterion; it is now
   include_funds. The results of mandate_v5 were measured against the old expected output.

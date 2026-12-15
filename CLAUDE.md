@@ -16,7 +16,8 @@ One extraction function per source, both returning Position records: Claude for 
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
 OPERF rows go to the positions table; WSIB rows to other_lp_positions, then added up by fund
 in other_lp_funds (src/other_lp.py). score_lps (src/tools.py) scores each LP with its own
-allocation and successors; a run ranks the chosen LPs (default: OPERF). A position is an LP and
+allocation and successors; a run ranks the chosen LPs (default: both, in the app, the command
+line and the batch; `--lp OPERF` for OPERF only). A position is an LP and
 a fund: decisions in runs.db are keyed by run, LP and fund.
 fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,
 then identical names in code, then Claude among the candidates the code proposes.

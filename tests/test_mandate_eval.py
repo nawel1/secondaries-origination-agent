@@ -134,7 +134,8 @@ def test_a_field_the_case_does_not_name_must_stay_empty():
     assert set(result["added"]) == {"tvpi_min", "include_managers"}
 
 
-@pytest.mark.parametrize("name", ["mandates", "mandates_exclusions", "mandates_v5", "mandates_v6"])
+@pytest.mark.parametrize("name", ["mandates", "mandates_exclusions", "mandates_v5", "mandates_v6",
+                                  "mandates_heldout_v7"])
 def test_expected_outputs_are_valid_mandates(name):
     cases = load_cases(Path(f"data/eval/{name}.jsonl"))
     assert len({c["id"] for c in cases}) == len(cases)

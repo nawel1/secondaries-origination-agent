@@ -1,0 +1,10 @@
+{"id": 1, "text": "Hellman & Friedman Capital Partners VII, L.P fund", "expected": {"include_funds": ["Hellman & Friedman Capital Partners VII"]}, "unsupported_keywords": []}
+{"id": 2, "text": "BC European Capital VII  and TowerBrook Investors VI", "expected": {"include_funds": ["BC European Capital VII", "TowerBrook Investors VI"]}, "unsupported_keywords": []}
+{"id": 3, "text": "is there any Mayfield fund started in 2025?", "expected": {"include_managers": ["Mayfield"], "vintage_min": 2025, "vintage_max": 2025}, "unsupported_keywords": []}
+{"id": 4, "text": "I'm looking for venture funds, but I don't want anything managed by OVP Venture Partners", "expected": {"strategies": ["venture"], "exclude_managers": ["OVP Venture Partners"]}, "unsupported_keywords": []}
+{"id": 5, "text": "give me funds with TVPI above 2.5", "expected": {"tvpi_min": 2.5}, "unsupported_keywords": []}
+{"id": 6, "text": "i wanna know all funds that do not operate in north america", "expected": {"exclude_regions": ["north_america"]}, "unsupported_keywords": []}
+{"id": 7, "text": "return funds that are not older than 5 years", "expected": {"age_max_years": 5}, "unsupported_keywords": []}
+{"id": 8, "text": "return funds that operates in asia but not in healthcare", "expected": {"regions": ["asia"]}, "unsupported_keywords": ["healthcare"]}
+{"id": 9, "text": "returns funds that have co investement vehicle", "expected": {"vehicle_types": ["co_investment"]}, "unsupported_keywords": []}
+{"id": 10, "text": "which fund in taiwan", "expected": {}, "unsupported_keywords": ["taiwan"]}

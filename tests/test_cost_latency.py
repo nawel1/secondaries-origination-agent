@@ -241,6 +241,12 @@ def test_batch_options_reach_the_agent_and_the_chosen_database(tmp_path, monkeyp
     assert seen == [("first", PRICED, ["OPERF", "WSIB"])]
     assert len(load_runs(connect_readonly(chosen))) == 1
     assert not default.exists()
+    # Without --lp, the batch ranks both LPs; --lp OPERF for OPERF only.
+    for args, lps in (([], ["OPERF", "WSIB"]), (["--lp", "OPERF"], ["OPERF"])):
+        monkeypatch.setattr("sys.argv", ["x", "--model", PRICED, "--input", str(cases),
+                                         "--runs-db", str(chosen), *args])
+        run_mandate_batch.main()
+        assert seen[-1] == ("first", PRICED, lps)
 
 
 def test_heading_uses_the_prompt_saved_with_the_run(runs_db):

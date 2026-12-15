@@ -140,3 +140,19 @@ def test_agent_v6_gives_no_example_year_and_forbids_calculations():
     prompt = load_prompt(Path("prompts/agent_v6.md"))
     assert "2014" not in prompt
     assert "Never calculate" in prompt
+
+
+def test_a_negative_figure_is_rounded_as_its_value():
+    run = _run("TowerBrook Investors VII has a NAV of -$0.4M (wsib_2026Q2.pdf, p. 4).")
+    run.steps[1].output["funds"].append(
+        {"lp": "WSIB", "fund_name": "TowerBrook Investors VII, L.P.", "vintage": 2026,
+         "series_number": 7, "latest_nav_musd": -0.446735, "first_sold_as_of": None,
+         "source_file": WSIB, "source_page": 4})
+    assert check_answer(run)[0] == []
+    run.answer = run.answer.replace("-$0.4M", "$0.4M")  # the sign is checked too
+    assert [(f.kind, f.value) for f in check_answer(run)[0]] == [("figure not in the data", "0.4")]
+
+
+def test_a_hyphen_between_two_figures_is_not_a_minus_sign():
+    # 256.5 is read as positive: only 255, which is not in the data, is found.
+    assert _found("Rhône Partners V: NAV $255-256.5M.") == [("figure not in the data", "255")]

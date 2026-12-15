@@ -10,15 +10,18 @@ from src.db import connect_readonly, latest_lp_reports, read_holdings, report_da
 from src.extract import make_client
 from src.ingest import publish_reports
 from src.report import (
+    APP_LP_DEFAULT,
     DECISION_LABELS,
     SOURCE_LABEL_RE,
     SUPPORTED,
     changed_validations,
+    corrected_caption,
     coverage,
     criteria,
     export_markdown,
     global_note,
     holders_line,
+    lp_choices,
     lp_lines,
     name_details,
     plain,
@@ -75,9 +78,9 @@ def _select_past_run() -> None:
 dates = report_dates(conn)
 as_of = st.sidebar.selectbox("As of", dates, index=0)
 lp_reports = {"OPERF": as_of, **latest_lp_reports(conn, as_of)}
-LP_CHOICES = {**{lp: (lp,) for lp in lp_reports}, "All": tuple(lp_reports)}
+LP_CHOICES = lp_choices(list(lp_reports))
 lps = LP_CHOICES[st.sidebar.radio(
-    "Positions to rank", LP_CHOICES, horizontal=True,
+    "Positions to rank", LP_CHOICES, index=list(LP_CHOICES).index(APP_LP_DEFAULT), horizontal=True,
     help="For a new run. Each LP is scored with its own allocation and portfolio. Broad "
          "mandates can fill the top 10 with one LP: choose an LP to see its own best positions.",
 )]
@@ -148,6 +151,8 @@ if run_id:
         table = shortlist_rows(rows, validations, holdings)
         if line := holders_line(rows, holdings, run.as_of, marker=True):
             st.caption(plain(line))
+        if line := corrected_caption(rows):
+            st.caption(line)
         st.caption("Double-click a Decision or Note cell to edit. Changes are saved automatically.")
         st.data_editor(
             table,
@@ -160,12 +165,12 @@ if run_id:
             # Widths keep Decision and Note on screen on a laptop.
             column_config={
                 "#": st.column_config.NumberColumn(width=30),
-                "Fund": st.column_config.TextColumn(width=152),
+                "Fund": st.column_config.TextColumn(width=164),
                 "LP": st.column_config.TextColumn(width=54, help="Holder of the position"),
                 "Region": st.column_config.TextColumn(width=78),
                 "Strategy": st.column_config.TextColumn(width=105),
                 "Vint.": st.column_config.NumberColumn(
-                    width=50, format="%d", help="Vintage. For a fund only WSIB holds: year of its "
+                    width=46, format="%d", help="Vintage. For a fund only WSIB holds: year of its "
                     "first investment, which can be a year later"),
                 "NAV $M": st.column_config.NumberColumn(width=62, format="%.1f"),
                 "Other holders": st.column_config.TextColumn(
@@ -180,7 +185,7 @@ if run_id:
                     "portfolio. It may have stopped investing with this manager, which can make "
                     "a sale more likely."),
                 "Source": st.column_config.LinkColumn(
-                    width=76, display_text=SOURCE_LABEL_RE,
+                    width=68, display_text=SOURCE_LABEL_RE,
                     help="Report and page of this LP's position (OPERF or WSIB PDF); click to "
                     "open it."),
                 "Decision": st.column_config.SelectboxColumn(
