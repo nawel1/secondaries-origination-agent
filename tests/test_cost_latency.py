@@ -26,12 +26,13 @@ UNPRICED = "unpriced-model"
 
 
 def _run(run_id, model, status="ok", duration=1.0, cost=0.01, started="2026-12-01T10:00:00",
-         n_steps=0, tokens=(1000, 100), calls=2):
+         n_steps=0, tokens=(1000, 100), calls=2, agent_prompt="agent_v6"):
     return AgentRun(
         run_id=run_id, started_at=datetime.fromisoformat(started).replace(tzinfo=UTC),
         model=model, mandate_text="m", status=status,
         error="APIError: boom" if status == "error" else None,
-        steps=[AgentStep(name="search_positions", input={}, output={}, duration_s=0.1)
+        agent_prompt=agent_prompt,
+        steps=[AgentStep(name="get_manager_history", input={}, output={}, duration_s=0.1)
                for _ in range(n_steps)],
         n_model_calls=calls, input_tokens=tokens[0], output_tokens=tokens[1],
         cost_usd=cost, duration_s=duration,
@@ -188,24 +189,24 @@ def _ranked(run_id, started, tool_input, **kwargs):
 def test_runs_are_grouped_by_model_and_lps(runs_db):
     both = {"lps": ["OPERF", "WSIB"]}
     conn = runs_db([
-        _ranked("old", "2026-12-01T09:00:00", {}, cost=0.01),  # saved before WSIB was ranked
+        _ranked("operf", "2026-12-01T09:00:00", {"lps": ["OPERF"]}, cost=0.01),
         _ranked("a", "2026-12-01T10:00:00", both, cost=0.05),
         _run("b", PRICED, status="no_criteria", started="2026-12-01T10:01:00", cost=0.01),
         _ranked("c", "2026-12-01T10:02:00", both, cost=0.06),
     ])
     stats = model_stats(load_runs(conn))
     assert {k: s["n"] for k, s in stats.items()} == {
-        f"{PRICED} (OPERF)": 1, f"{PRICED} (OPERF + WSIB)": 3}
-    assert stats[f"{PRICED} (OPERF + WSIB)"]["cost_mean"] == pytest.approx(0.04)
+        f"{PRICED}, agent_v6 (OPERF)": 1, f"{PRICED}, agent_v6 (OPERF + WSIB)": 3}
+    assert stats[f"{PRICED}, agent_v6 (OPERF + WSIB)"]["cost_mean"] == pytest.approx(0.04)
 
 
-def test_heading_names_the_prompt_recorded_or_given(runs_db):
+def test_heading_names_the_prompt_saved_with_each_run(runs_db):
     conn = runs_db([
-        _ranked("a", "2026-12-01T10:00:00", {"lps": ["OPERF", "WSIB"]}),  # prompt not recorded
-        _ranked("b", "2026-12-01T11:00:00", {"lps": ["OPERF"], "agent_prompt": "agent_v6"}),
+        _ranked("a", "2026-12-01T10:00:00", {"lps": ["OPERF", "WSIB"]}, agent_prompt="agent_v5"),
+        _ranked("b", "2026-12-01T11:00:00", {"lps": ["OPERF"]}),
         _run("c", PRICED, status="no_criteria", started="2026-12-01T11:01:00"),
     ])
-    stats = model_stats(load_runs(conn, agent_prompt="agent_v5"))
+    stats = model_stats(load_runs(conn))
     assert {k: s["n"] for k, s in stats.items()} == {
         f"{PRICED}, agent_v5 (OPERF + WSIB)": 1, f"{PRICED}, agent_v6 (OPERF)": 2}
     report = render_markdown(stats, {"rows": [], "missing": []})
@@ -247,10 +248,3 @@ def test_batch_options_reach_the_agent_and_the_chosen_database(tmp_path, monkeyp
                                          "--runs-db", str(chosen), *args])
         run_mandate_batch.main()
         assert seen[-1] == ("first", PRICED, lps)
-
-
-def test_heading_uses_the_prompt_saved_with_the_run(runs_db):
-    run = _ranked("a", "2026-12-01T10:00:00", {"lps": ["OPERF"]})
-    conn = runs_db([run.model_copy(update={"agent_prompt": "agent_v6"})])
-    assert list(model_stats(load_runs(conn, agent_prompt="agent_v5"))) == [
-        f"{PRICED}, agent_v6 (OPERF)"]

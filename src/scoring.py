@@ -56,7 +56,8 @@ def latest_allocation(allocation: list[dict], as_of: date) -> dict:
 
 def allocation_pressure(row: dict) -> float:
     """0 at or below target, 1 at or above the top of the range."""
-    return _clip((row["actual_pct"] - row["target_pct"]) / (row["range_high_pct"] - row["target_pct"]))
+    span = row["range_high_pct"] - row["target_pct"]
+    return _clip((row["actual_pct"] - row["target_pct"]) / span)
 
 
 # Combination

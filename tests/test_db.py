@@ -236,3 +236,11 @@ def test_other_lps_have_no_sold_marker():
     _add_wsib(conn, "Fund A", 0.0, "fund a")
     _, wsib = read_holdings(conn, date(2026, 6, 30))
     assert wsib["sold"] == {}
+
+
+def test_readers_leave_the_caller_connection_as_it_is():
+    conn = _db()
+    conn.row_factory = None
+    read_holdings(conn, date(2026, 6, 30))
+    read_scoring_inputs(conn, date(2026, 6, 30))
+    assert conn.row_factory is None

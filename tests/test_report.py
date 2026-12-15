@@ -39,6 +39,7 @@ from src.tools import ALL_LPS
 
 def _position(fund_key: str, nav: float, **extra) -> dict:
     return {
+        "lp": "OPERF",
         "fund_key": fund_key,
         "fund_name": fund_key.title(),
         "vintage": 2014,
@@ -81,27 +82,30 @@ def _run(steps: list[AgentStep], answer: str = "See table.") -> AgentRun:
     )
 
 
+OPERF_CONTEXT = {"lp": "OPERF", "report_date": "2026-06-30", "candidates": 3,
+                 "pe_allocation_pct": 23.1, "pe_target_pct": 20.0, "pe_target_note": None}
+
+
+def _ranking_step(*funds: dict, total: int = 80) -> AgentStep:
+    """A score_positions step as saved by the agent: every candidate ranked, best first."""
+    return AgentStep(name="score_positions", input={"mandate": {}}, duration_s=0.1, output={
+        "as_of": "2026-06-30", "lps": [OPERF_CONTEXT], "total_matched": total + 10,
+        "total_candidates": total, "funds": list(funds)})
+
+
+def _fund(key: str, nav: float, score: float, **extra) -> dict:
+    return {**_score(key, nav, score), **_position(key, nav, **extra)}
+
+
 SCORED_RUN = _run([
-    AgentStep(name="search_positions", input={"mandate": {}}, duration_s=0.1, output={
-        "as_of": "2026-06-30", "total": 3, "truncated": False,
-        "positions": [
-            _position("fund a", 50.0, corrected_fields=["series"]),
-            _position("fund b", 80.0),  # older run: no corrected_fields
-            _position("fund c", 20.0, corrected_fields=[]),
-        ],
-    }),
-    AgentStep(name="score_positions", input={"fund_keys": ["fund x"]}, duration_s=0.1,
+    AgentStep(name="score_positions", input={}, duration_s=0.1,
               error="ValueError: not candidates"),
-    AgentStep(name="score_positions", input={"fund_keys": ["fund a", "fund b", "fund c"]},
-              duration_s=0.1,
-              output=[_score("fund b", 80.0, 0.7), _score("fund a", 50.0, 0.7),
-                      _score("fund c", 20.0, 0.9)]),
+    _ranking_step(_fund("fund c", 20.0, 0.9, corrected_fields=[]),
+                  _fund("fund b", 80.0, 0.7, corrected_fields=[]),
+                  _fund("fund a", 50.0, 0.7, corrected_fields=["series"]), total=3),
 ], answer="Fund Z is the best match.")
 
-NO_MATCH_RUN = _run([
-    AgentStep(name="search_positions", input={"mandate": {}}, duration_s=0.1,
-              output={"as_of": "2026-06-30", "total": 0, "truncated": False, "positions": []}),
-], answer="No fund matches.")
+NO_MATCH_RUN = _run([_ranking_step(total=0)], answer="No fund matches.")
 
 
 def test_ranked_table_from_stored_run(tmp_path):
@@ -109,7 +113,7 @@ def test_ranked_table_from_stored_run(tmp_path):
     save_run(conn, SCORED_RUN)
     rows = ranked_table(load_run(conn, "run-1"))
 
-    # score desc, then NAV desc on ties; never from the answer text ("Fund Z")
+    # in the order of the ranking, never from the answer text ("Fund Z")
     assert [r["fund_key"] for r in rows] == ["fund c", "fund b", "fund a"]
     assert [r["rank"] for r in rows] == [1, 2, 3]
     top = rows[0]
@@ -119,13 +123,6 @@ def test_ranked_table_from_stored_run(tmp_path):
     assert top["reasons"][0] == "12 years old"
     assert rows[2]["corrected_fields"] == ["series"]
     assert rows[1]["corrected_fields"] == []
-
-
-def _ranking_step(*funds: dict) -> AgentStep:
-    """A score_positions step as saved since the tool ranks every candidate."""
-    return AgentStep(name="score_positions", input={"mandate": {}}, duration_s=0.1, output={
-        "as_of": "2026-06-30", "total_matched": 90, "total_candidates": 80, "funds": list(funds),
-    })
 
 
 def test_ranked_table_uses_only_the_last_successful_ranking(tmp_path):
@@ -153,8 +150,9 @@ def test_ranked_table_uses_only_the_last_successful_ranking(tmp_path):
     assert "operf_pe_2026Q2.pdf p.2" in report
 
 
-def test_ranked_table_empty_without_score_step():
+def test_ranked_table_empty_without_ranked_fund():
     assert ranked_table(NO_MATCH_RUN) == []
+    assert ranked_table(_run([])) == []
 
 
 def test_criteria_applied_and_not_applied():
@@ -230,10 +228,11 @@ def test_export_markdown_with_shortlisted_funds():
 def test_ranking_markdown_lists_every_ranked_fund():
     lines = ranking_markdown(SCORED_RUN).splitlines()
     assert lines[0] == (
-        "| # | Fund | LP | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score | Score reasons "
-        "| Source |"
+        "| # | Fund | LP | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score "
+        "| Score reasons | Source |"
     )
-    assert lines[2].startswith("| 1 | Fund C | OPERF | Manager fund c | North America |  | 2014 | 20.0 | 1.50x | 0.90 | 12 years old;")
+    assert lines[2].startswith("| 1 | Fund C | OPERF | Manager fund c | North America |  | 2014 "
+                               "| 20.0 | 1.50x | 0.90 | 12 years old;")
     assert lines[4].endswith("| operf_pe_2026Q2.pdf p.2 |")
     assert len(lines) == 5
     assert ranking_markdown(NO_MATCH_RUN) == ""
@@ -298,15 +297,17 @@ def test_shortlist_rows_new_run():
     assert first == {
         "#": 1, "Fund": "¹ Fund C · Manager fund c", "LP": "OPERF",
         "Region": "N. America", "Strategy": "", "Vint.": 2014, "NAV $M": 20.0, "TVPI": 1.5,
-        "Score": 0.9, "Score reasons": "12 yrs", "Source": "app/static/operf/operf_pe_2026Q2.pdf?26Q2%20p.2#page=2",
+        "Score": 0.9, "Score reasons": "12 yrs",
+        "Source": "app/static/operf/operf_pe_2026Q2.pdf?26Q2%20p.2#page=2",
         "Decision": "undecided", "Note": "",
     }
     assert (second["Fund"], second["Score reasons"]) == ("Fund B · Manager fund b", "9 yrs")
     assert (second["Decision"], second["Note"]) == ("keep", "call GP")
 
 
-def test_shortlist_rows_old_run_takes_details_from_the_search():
-    rows = shortlist_rows(ranked_table(SCORED_RUN), {("OPERF", "fund a"): {"decision": "reject", "note": ""}})
+def test_shortlist_rows_carry_the_saved_decision():
+    saved = {("OPERF", "fund a"): {"decision": "reject", "note": ""}}
+    rows = shortlist_rows(ranked_table(SCORED_RUN), saved)
     assert [(r["#"], r["Fund"], r["Region"], r["Decision"]) for r in rows] == [
         (1, "Fund C · Manager fund c", "N. America", "undecided"),
         (2, "Fund B · Manager fund b", "N. America", "undecided"),
@@ -322,7 +323,6 @@ def test_shortlist_rows_old_run_takes_details_from_the_search():
     ("Apax VIII USD", "Apax Partners", "Apax VIII USD"),
     ("Riverside Fund IV", "The Riverside Company", "Riverside Fund IV"),
     ("Asia Pacific Trust", "Unknown", "Asia Pacific Trust"),
-    ("Fund A", None, "Fund A"),  # old run, no data
 ])
 def test_fund_label_adds_the_manager_only_when_the_name_lacks_it(name, manager, label):
     fund = {"fund_name": name, "manager": manager, "corrected_fields": []}
@@ -398,7 +398,7 @@ SHORTLIST_ALL = {(lp, f"fund {x}"): {"decision": "shortlist", "note": f"{lp} {x}
                  for x in "abc" for lp in ("OPERF", "WSIB")}
 
 
-@pytest.mark.parametrize("make_run", [lambda: SCORED_RUN, _new_run])  # run formats without lp
+@pytest.mark.parametrize("make_run", [lambda: SCORED_RUN, _new_run])
 def test_other_holders_in_table_and_export(make_run):
     run = make_run()
     rows = ranked_table(run)
@@ -450,7 +450,8 @@ def test_fund_at_two_lps_is_two_positions_with_their_own_holder_and_decision():
     assert (operf["Other holders"], wsib["Other holders"]) == ("WSIB 70.0*", "OPERF 300.0*")
     assert other["Other holders"] == ""
     assert (operf["Decision"], wsib["Decision"], wsib["Note"]) == ("undecided", "keep", "WSIB only")
-    assert (wsib["Score reasons"], other["Score reasons"]) == ("15 yrs; no successor", "13 yrs; evergreen")
+    assert (wsib["Score reasons"], other["Score reasons"]) == (
+        "15 yrs; no successor", "13 yrs; evergreen")
     line = holders_line(ranked_table(run), holdings, RUN_DATE)
     assert line.startswith("Other holders: 2 of these 3 positions are also held by "
                            "OPERF (report 2026-06-30) or WSIB (report 2026-06-30).")
@@ -474,11 +475,12 @@ def test_lp_lines():
     assert lp_lines(_run([])) == []
 
 
-def test_lp_lines_of_a_run_saved_before_wsib():
+def test_allocation_is_on_the_lp_line_not_in_the_score_reasons():
     fund = {**_score("fund c", 20.0, 0.9), **_position("fund c", 20.0, corrected_fields=[]),
             "reasons": ["12 years old", ALLOCATION]}
     run = _run([_ranking_step(fund)])
-    assert lp_lines(run) == ["OPERF: report 2026-06-30 · private equity 23.1% vs 20.0% target"]
+    assert lp_lines(run) == [
+        "OPERF: report 2026-06-30 · 3 candidates · private equity 23.1% vs 20.0% target"]
     assert shortlist_rows(ranked_table(run), {})[0]["Score reasons"] == "12 yrs"
 
 
@@ -532,40 +534,30 @@ def test_strategy_label(fund, label):
     assert strategy_label(fund) == label
 
 
-def test_strategy_shown_in_table_and_export_for_new_and_old_runs():
+def test_strategy_shown_in_table_and_export():
     details = {"strategy": "buyout", "vehicle_type": "co_investment", "is_evergreen": False}
     position = _position("fund c", 20.0, corrected_fields=[], **details)
-    new = _run([_ranking_step({**_score("fund c", 20.0, 0.9), **position})])
-    old = _run([
-        AgentStep(name="search_positions", input={}, duration_s=0.1,
-                  output={"as_of": "2026-06-30", "total": 1, "truncated": False,
-                          "positions": [position]}),
-        AgentStep(name="score_positions", input={}, duration_s=0.1,
-                  output=[_score("fund c", 20.0, 0.9)]),
-    ])
-    for run in (new, old):
-        [row] = shortlist_rows(ranked_table(run), {})
-        assert list(row)[2:5] == ["LP", "Region", "Strategy"]
-        assert row["Strategy"] == "Buyout · co-inv."
-        md = export_markdown(run, {("OPERF", "fund c"): {"decision": "shortlist", "note": ""}})
-        assert "| 1 | Fund C | OPERF | Manager fund c | North America | Buyout · co-invest | 2014 |" in md
+    run = _run([_ranking_step({**_score("fund c", 20.0, 0.9), **position})])
+    [row] = shortlist_rows(ranked_table(run), {})
+    assert list(row)[2:5] == ["LP", "Region", "Strategy"]
+    assert row["Strategy"] == "Buyout · co-inv."
+    md = export_markdown(run, {("OPERF", "fund c"): {"decision": "shortlist", "note": ""}})
+    assert ("| 1 | Fund C | OPERF | Manager fund c | North America | Buyout · co-invest | 2014 |"
+            in md)
 
 
-def test_candidate_total_new_old_and_unranked_runs():
+def test_candidate_total_ranked_and_unranked_runs():
     assert candidate_total(_new_run()) == 80
     assert candidate_total(SCORED_RUN) == 3
     assert candidate_total(NO_MATCH_RUN) == 0
     assert candidate_total(_run([])) is None
 
 
-def test_coverage_never_calls_a_partial_old_ranking_the_top():
+def test_coverage():
     assert coverage(_new_run()) == "Top 2 of 80"
     assert coverage(SCORED_RUN) == "Top 3 of 3"
     assert coverage(NO_MATCH_RUN) == "No matching candidate"
     assert coverage(_run([])) == "No ranking"
-    search, _, scores = SCORED_RUN.steps
-    partial = _run([search, scores.model_copy(update={"output": scores.output[:2]})])
-    assert coverage(partial) == "2 of 3 candidates ranked (older run, may miss better funds)"
 
 
 def test_decision_labels_cover_the_stored_decisions():
@@ -610,7 +602,8 @@ def test_criteria_show_managers_and_tvpi():
 
 
 def test_help_line_names_every_kind_of_filter():
-    for word in ("strategy", "region", "vehicle type", "vintage", "age", "NAV", "TVPI", "manager", "fund name"):
+    for word in ("strategy", "region", "vehicle type", "vintage", "age", "NAV", "TVPI", "manager",
+                 "fund name"):
         assert word in SUPPORTED
 
 

@@ -236,7 +236,8 @@ def test_wsib_mode_also_checks_evergreen(cache_path):
     ]
     validate_labels(rows, WSIB_FIELDS)
     result = evaluate(rows, load_cache(cache_path), WSIB_FIELDS)
-    assert (result["field_correct"]["is_evergreen"], result["field_known"]["is_evergreen"]) == (1, 2)
+    evergreen = (result["field_correct"]["is_evergreen"], result["field_known"]["is_evergreen"])
+    assert evergreen == (1, 2)
     [d] = result["disagreements"]
     assert (d["fund_key"], d["field"], d["label"], d["model"]) == (
         "usv 2016", "is_evergreen", "yes", "no")

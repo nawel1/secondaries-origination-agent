@@ -1,0 +1,989 @@
+{
+  "calls": [
+    {
+      "created_at": "2026-12-13T22:03:27.463313+00:00",
+      "model": "claude-sonnet-5-5",
+      "prompt_version": "match_v1",
+      "n_funds": 40,
+      "input_tokens": 14302,
+      "output_tokens": 3029
+    },
+    {
+      "created_at": "2026-12-13T23:46:54.531451+00:00",
+      "model": "claude-sonnet-5-5",
+      "prompt_version": "match_v1",
+      "n_funds": 20,
+      "input_tokens": 5601,
+      "output_tokens": 1421
+    }
+  ],
+  "matches": [
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax Europe IV-A, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Apax Europe IV is not among the candidates (VII, VIII, IX).",
+      "candidates": [
+        "apax europe vii",
+        "apax ix",
+        "apax viii usd"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax Europe VII-A, L.P.",
+      "fund_key": "apax europe vii",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same Apax Europe VII fund, vintage 2007; only A names the entity letter A.",
+      "candidates": [
+        "apax europe vii",
+        "apax ix",
+        "apax viii usd"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax VIII",
+      "fund_key": "apax viii usd",
+      "match_type": "parallel_vehicle",
+      "confidence": "medium",
+      "reason": "Apax VIII, vintage 2012; the candidate is the USD version of the same fund.",
+      "candidates": [
+        "apax europe vii",
+        "apax ix",
+        "apax viii usd"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax XI, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Apax XI is not among the candidates; other numbers are different funds.",
+      "candidates": [
+        "apax europe vii",
+        "apax ix",
+        "apax viii usd"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "BC European Capital VI, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Blackstone Capital Partners V, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Fund V is not among the candidates; VI, VII, VIII are other numbers.",
+      "candidates": [
+        "blackstone capital partners vi",
+        "blackstone capital partners vii",
+        "blackstone capital partners viii",
+        "blackstone energy partners ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Capital Resource Partners IV, L.P. - Note",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Different manager and series from Capital International Private Equity Fund VI.",
+      "candidates": [
+        "capital international private equity fund vi"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Charterhouse Capital Partners IX, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Cinven Sixth Fund",
+      "fund_key": "sixth cinven fund",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same Cinven sixth fund, word order differs; 2016 vintage and 2017 first investment fit.",
+      "candidates": [
+        "eighth cinven fund",
+        "fifth cinven fund",
+        "seventh cinven fund",
+        "sixth cinven fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Cinven Third Fund",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Third fund is not among the candidates.",
+      "candidates": [
+        "eighth cinven fund",
+        "fifth cinven fund",
+        "seventh cinven fund",
+        "sixth cinven fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Endeavour Capital Fund VI, L.P. - Secondary Purchase",
+      "fund_key": "endeavour capital fund vi",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same fund number VI; secondary purchase date does not change the fund.",
+      "candidates": [
+        "endeavour capital fund iii",
+        "endeavour capital fund iv",
+        "endeavour capital fund v",
+        "endeavour capital fund vi",
+        "endeavour capital fund vii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Endeavour Capital Fund VIII, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Fund VIII is not among the candidates; other numbers are different funds.",
+      "candidates": [
+        "endeavour capital fund iii",
+        "endeavour capital fund iv",
+        "endeavour capital fund v",
+        "endeavour capital fund vi",
+        "endeavour capital fund vii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Fisher Lynch Co-Investment Partnership, L.P.",
+      "fund_key": "fisher lynch co-investment partnership",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "First co-investment partnership, 2006 vintage; II is a different number.",
+      "candidates": [
+        "fisher lynch co-investment partnership",
+        "fisher lynch co-investment partnership ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "General Catalyst Group XIII - Feeder, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "General Catalyst is a different manager from General Atlantic.",
+      "candidates": [
+        "general atlantic"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Green Equity Investors IV, L.P.",
+      "fund_key": "green equity investors iv",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2003 vintage matches.",
+      "candidates": [
+        "green equity investors iii",
+        "green equity investors iv",
+        "green equity investors v",
+        "green equity investors vi",
+        "green equity investors vii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HarbourVest International PEP II - Partnership Fund, L.P.",
+      "fund_key": "harbourvest international pep ii",
+      "match_type": "same",
+      "confidence": "medium",
+      "reason": "International PEP II, 1995 vintage; partnership fund wording only on A side.",
+      "candidates": [
+        "harbourvest international pep",
+        "harbourvest international pep ii",
+        "harbourvest international pep iii - partnership",
+        "harbourvest partners 2004 direct fund",
+        "harbourvest partners 2007 direct fund",
+        "harbourvest partners 2013 direct fund",
+        "harbourvest partners iv - investment program",
+        "harbourvest partners v - investment program",
+        "harbourvest partners vi - partnership fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Insight Venture Partners Growth-Buyout Coinvestment Fund, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR 1982 Fund, L.P.",
+      "fund_key": "kkr 1982 fund",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name; vintage 1983 matches first investment.",
+      "candidates": [
+        "kkr 1980 related fund",
+        "kkr 1982 fund",
+        "kkr 1984 fund",
+        "kkr 1986 fund",
+        "kkr 1987 fund",
+        "kkr 1993 fund",
+        "kkr 1996 fund",
+        "kkr 2006 co-investment fund",
+        "kkr 2006 fund",
+        "kkr americas fund xii",
+        "kkr americas fund xiii",
+        "kkr asian fund",
+        "kkr asian fund ii",
+        "kkr asian fund iii",
+        "kkr e2 investors (euro 2 annex fund)",
+        "kkr european fund",
+        "kkr european fund ii",
+        "kkr european fund iii",
+        "kkr millennium fund",
+        "kkr non-fund",
+        "kkr north america fund xi",
+        "kkr north america fund xiv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR 1993 Fund",
+      "fund_key": "kkr 1993 fund",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and 1993 vintage.",
+      "candidates": [
+        "kkr 1980 related fund",
+        "kkr 1982 fund",
+        "kkr 1984 fund",
+        "kkr 1986 fund",
+        "kkr 1987 fund",
+        "kkr 1993 fund",
+        "kkr 1996 fund",
+        "kkr 2006 co-investment fund",
+        "kkr 2006 fund",
+        "kkr americas fund xii",
+        "kkr americas fund xiii",
+        "kkr asian fund",
+        "kkr asian fund ii",
+        "kkr asian fund iii",
+        "kkr e2 investors (euro 2 annex fund)",
+        "kkr european fund",
+        "kkr european fund ii",
+        "kkr european fund iii",
+        "kkr millennium fund",
+        "kkr non-fund",
+        "kkr north america fund xi",
+        "kkr north america fund xiv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR Asian Fund V SCSp",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Asian Fund V is not among the candidates; other Asian funds are different numbers.",
+      "candidates": [
+        "kkr 1980 related fund",
+        "kkr 1982 fund",
+        "kkr 1984 fund",
+        "kkr 1986 fund",
+        "kkr 1987 fund",
+        "kkr 1993 fund",
+        "kkr 1996 fund",
+        "kkr 2006 co-investment fund",
+        "kkr 2006 fund",
+        "kkr americas fund xii",
+        "kkr americas fund xiii",
+        "kkr asian fund",
+        "kkr asian fund ii",
+        "kkr asian fund iii",
+        "kkr e2 investors (euro 2 annex fund)",
+        "kkr european fund",
+        "kkr european fund ii",
+        "kkr european fund iii",
+        "kkr millennium fund",
+        "kkr non-fund",
+        "kkr north america fund xi",
+        "kkr north america fund xiv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KSL Capital Partners IV, L.P.",
+      "fund_key": "ksl capital partners iv",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2015 vintage fits 2016 first investment.",
+      "candidates": [
+        "ksl capital partners credit opportunities fund",
+        "ksl capital partners ii",
+        "ksl capital partners iii",
+        "ksl capital partners iv",
+        "ksl capital partners supplemental ii",
+        "ksl capital partners v"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Madison Dearborn Capital Partners VI, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Menlo Ventures IV, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "OCM Opportunities Fund II, L.P.",
+      "fund_key": "ocm opportunities fund ii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 1997 vintage matches.",
+      "candidates": [
+        "oaktree european principal fund iii (us)",
+        "oaktree opportunities fund ix",
+        "oaktree opportunities fund viii",
+        "oaktree opportunities fund viiib",
+        "oaktree opportunities fund x",
+        "oaktree opportunities fund xb",
+        "oaktree opportunities fund xi",
+        "oaktree principal fund v",
+        "ocm opportunities fund",
+        "ocm opportunities fund ii",
+        "ocm opportunities fund iii",
+        "ocm opportunities fund ivb",
+        "ocm opportunities fund v",
+        "ocm opportunities fund vi",
+        "ocm opportunities fund vii",
+        "ocm opportunities fund viib",
+        "ocm principal opportunities fund",
+        "ocm principal opportunities fund ii",
+        "ocm principal opportunities fund iii",
+        "ocm principal opportunities fund iv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "OCM Opportunities Fund, LP",
+      "fund_key": "ocm opportunities fund",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "First fund without number; 1995 vintage matches.",
+      "candidates": [
+        "oaktree european principal fund iii (us)",
+        "oaktree opportunities fund ix",
+        "oaktree opportunities fund viii",
+        "oaktree opportunities fund viiib",
+        "oaktree opportunities fund x",
+        "oaktree opportunities fund xb",
+        "oaktree opportunities fund xi",
+        "oaktree principal fund v",
+        "ocm opportunities fund",
+        "ocm opportunities fund ii",
+        "ocm opportunities fund iii",
+        "ocm opportunities fund ivb",
+        "ocm opportunities fund v",
+        "ocm opportunities fund vi",
+        "ocm opportunities fund vii",
+        "ocm opportunities fund viib",
+        "ocm principal opportunities fund",
+        "ocm principal opportunities fund ii",
+        "ocm principal opportunities fund iii",
+        "ocm principal opportunities fund iv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "OCM Principal Opportunities Fund IV, LP",
+      "fund_key": "ocm principal opportunities fund iv",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2006 vintage matches.",
+      "candidates": [
+        "oaktree european principal fund iii (us)",
+        "oaktree opportunities fund ix",
+        "oaktree opportunities fund viii",
+        "oaktree opportunities fund viiib",
+        "oaktree opportunities fund x",
+        "oaktree opportunities fund xb",
+        "oaktree opportunities fund xi",
+        "oaktree principal fund v",
+        "ocm opportunities fund",
+        "ocm opportunities fund ii",
+        "ocm opportunities fund iii",
+        "ocm opportunities fund ivb",
+        "ocm opportunities fund v",
+        "ocm opportunities fund vi",
+        "ocm opportunities fund vii",
+        "ocm opportunities fund viib",
+        "ocm principal opportunities fund",
+        "ocm principal opportunities fund ii",
+        "ocm principal opportunities fund iii",
+        "ocm principal opportunities fund iv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "OVP Venture Partners VI, L.P.",
+      "fund_key": "ovp venture partners vi",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2001 vintage matches.",
+      "candidates": [
+        "olympic venture partners iii",
+        "olympic venture partners iv",
+        "olympic venture partners v",
+        "ovp venture partners vi",
+        "ovp venture partners vii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Oaktree Opportunities Fund IX, L.P.",
+      "fund_key": "oaktree opportunities fund ix",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2013 vintage matches.",
+      "candidates": [
+        "oaktree european principal fund iii (us)",
+        "oaktree opportunities fund ix",
+        "oaktree opportunities fund viii",
+        "oaktree opportunities fund viiib",
+        "oaktree opportunities fund x",
+        "oaktree opportunities fund xb",
+        "oaktree opportunities fund xi",
+        "oaktree principal fund v",
+        "ocm opportunities fund",
+        "ocm opportunities fund ii",
+        "ocm opportunities fund iii",
+        "ocm opportunities fund ivb",
+        "ocm opportunities fund v",
+        "ocm opportunities fund vi",
+        "ocm opportunities fund vii",
+        "ocm opportunities fund viib",
+        "ocm principal opportunities fund",
+        "ocm principal opportunities fund ii",
+        "ocm principal opportunities fund iii",
+        "ocm principal opportunities fund iv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Oaktree Opportunities Fund VIII-B, L.P.",
+      "fund_key": "oaktree opportunities fund viiib",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "VIII-B and VIIIb are the same entity; 2011 vintage matches.",
+      "candidates": [
+        "oaktree european principal fund iii (us)",
+        "oaktree opportunities fund ix",
+        "oaktree opportunities fund viii",
+        "oaktree opportunities fund viiib",
+        "oaktree opportunities fund x",
+        "oaktree opportunities fund xb",
+        "oaktree opportunities fund xi",
+        "oaktree principal fund v",
+        "ocm opportunities fund",
+        "ocm opportunities fund ii",
+        "ocm opportunities fund iii",
+        "ocm opportunities fund ivb",
+        "ocm opportunities fund v",
+        "ocm opportunities fund vi",
+        "ocm opportunities fund vii",
+        "ocm opportunities fund viib",
+        "ocm principal opportunities fund",
+        "ocm principal opportunities fund ii",
+        "ocm principal opportunities fund iii",
+        "ocm principal opportunities fund iv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "PSG V L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Palamon European Equity, L.P.",
+      "fund_key": "palamon european equity",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "First fund, 1999 vintage; II is a different number.",
+      "candidates": [
+        "palamon european equity",
+        "palamon european equity ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Permira IX USD SCSp",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Permira IX is not among the candidates (VI, VII, VIII).",
+      "candidates": [
+        "permira vi",
+        "permira vii",
+        "permira viii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Sprout Capital VII, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TI IV R1 CF Exit, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TPG Healthcare Partners II, L.P.",
+      "fund_key": "tpg healthcare partners ii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2022 vintage fits 2023 first investment.",
+      "candidates": [
+        "tpg growth ii",
+        "tpg growth iii",
+        "tpg growth iv",
+        "tpg growth v",
+        "tpg healthcare partners",
+        "tpg healthcare partners ii",
+        "tpg healthcare partners iii",
+        "tpg partners",
+        "tpg partners ii",
+        "tpg partners iii",
+        "tpg partners iv",
+        "tpg partners ix",
+        "tpg partners v",
+        "tpg partners vi",
+        "tpg partners vii",
+        "tpg partners viii",
+        "tpg partners x",
+        "tpg star"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TPG Partners III, L.P.",
+      "fund_key": "tpg partners iii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 1999 vintage fits 2000 first investment.",
+      "candidates": [
+        "tpg growth ii",
+        "tpg growth iii",
+        "tpg growth iv",
+        "tpg growth v",
+        "tpg healthcare partners",
+        "tpg healthcare partners ii",
+        "tpg healthcare partners iii",
+        "tpg partners",
+        "tpg partners ii",
+        "tpg partners iii",
+        "tpg partners iv",
+        "tpg partners ix",
+        "tpg partners v",
+        "tpg partners vi",
+        "tpg partners vii",
+        "tpg partners viii",
+        "tpg partners x",
+        "tpg star"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TPG Partners VIII, L.P.",
+      "fund_key": "tpg partners viii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number; 2018 vintage fits 2019 first investment.",
+      "candidates": [
+        "tpg growth ii",
+        "tpg growth iii",
+        "tpg growth iv",
+        "tpg growth v",
+        "tpg healthcare partners",
+        "tpg healthcare partners ii",
+        "tpg healthcare partners iii",
+        "tpg partners",
+        "tpg partners ii",
+        "tpg partners iii",
+        "tpg partners iv",
+        "tpg partners ix",
+        "tpg partners v",
+        "tpg partners vi",
+        "tpg partners vii",
+        "tpg partners viii",
+        "tpg partners x",
+        "tpg star"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Vestar Capital Partners VII, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Fund VII is not among the candidates; other numbers are different funds.",
+      "candidates": [
+        "vestar capital partners iii",
+        "vestar capital partners iv",
+        "vestar capital partners v",
+        "vestar capital partners vi"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Warburg Pincus International Partners, L.P. - WSIB Secondary",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "medium",
+      "reason": "International Partners is a different Warburg series from Private Equity IX or X.",
+      "candidates": [
+        "warburg pincus private equity ix",
+        "warburg pincus private equity x"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Warburg Pincus Private Equity XI, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Fund XI is not among the candidates (IX, X).",
+      "candidates": [
+        "warburg pincus private equity ix",
+        "warburg pincus private equity x"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Capital Resource Lenders III, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Different manager and series from Capital International Private Equity Fund VI.",
+      "candidates": [
+        "capital international private equity fund vi"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Capital Resource Partners IV, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Different manager and series from Capital International Private Equity Fund VI.",
+      "candidates": [
+        "capital international private equity fund vi"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Essex Woodlands Health Ventures Fund VI, L.P.",
+      "fund_key": "essex woodlands health ventures fund vi",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number, vintage 2004 fits first investment.",
+      "candidates": [
+        "essex woodlands health ventures fund vi",
+        "essex woodlands health ventures fund vii",
+        "essex woodlands health ventures fund viii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "First Reserve Fund IX, L.P.",
+      "fund_key": "first reserve fund ix",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number, vintage 2001.",
+      "candidates": [
+        "first reserve fund ix",
+        "first reserve fund x",
+        "first reserve fund xi",
+        "first reserve fund xii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Fortress Investment Fund V, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Fortress Investment Fund, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "GTCR Fund XIV LP",
+      "fund_key": "gtcr fund xiv",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number, vintage 2024.",
+      "candidates": [
+        "gtcr fund xii-ab",
+        "gtcr fund xiii-ab",
+        "gtcr fund xiv",
+        "gtcr strategic growth fund",
+        "gtcr strategic growth ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HIPEP V-Asia Pacific and Rest of World Fund, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HarbourVest Int'l PEP IV - Direct Fund L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "medium",
+      "reason": "No International PEP IV candidate; other numbers and programs are different funds.",
+      "candidates": [
+        "harbourvest international pep",
+        "harbourvest international pep ii",
+        "harbourvest international pep iii - partnership",
+        "harbourvest partners 2004 direct fund",
+        "harbourvest partners 2007 direct fund",
+        "harbourvest partners 2013 direct fund",
+        "harbourvest partners iv - investment program",
+        "harbourvest partners v - investment program",
+        "harbourvest partners vi - partnership fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR 2006 Fund, L.P.",
+      "fund_key": "kkr 2006 fund",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name, vintage 2006 matches first investment.",
+      "candidates": [
+        "kkr 1980 related fund",
+        "kkr 1982 fund",
+        "kkr 1984 fund",
+        "kkr 1986 fund",
+        "kkr 1987 fund",
+        "kkr 1993 fund",
+        "kkr 1996 fund",
+        "kkr 2006 co-investment fund",
+        "kkr 2006 fund",
+        "kkr americas fund xii",
+        "kkr americas fund xiii",
+        "kkr asian fund",
+        "kkr asian fund ii",
+        "kkr asian fund iii",
+        "kkr e2 investors (euro 2 annex fund)",
+        "kkr european fund",
+        "kkr european fund ii",
+        "kkr european fund iii",
+        "kkr millennium fund",
+        "kkr non-fund",
+        "kkr north america fund xi",
+        "kkr north america fund xiv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KSL Capital Partners II, L.P.",
+      "fund_key": "ksl capital partners ii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number, vintage 2005 fits first investment 2006.",
+      "candidates": [
+        "ksl capital partners credit opportunities fund",
+        "ksl capital partners ii",
+        "ksl capital partners iii",
+        "ksl capital partners iv",
+        "ksl capital partners supplemental ii",
+        "ksl capital partners v"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Materia Ventures, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Nordic Capital V, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Only candidate is Nordic Capital VIII, another number.",
+      "candidates": [
+        "nordic capital viii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Providence Equity Partners VIII, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No fund VIII among candidates; others are different numbers.",
+      "candidates": [
+        "providence equity partners",
+        "providence equity partners iii",
+        "providence equity partners iv",
+        "providence equity partners v",
+        "providence equity partners vi",
+        "providence equity partners vii",
+        "providence media partners"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Roark Capital Partners IV, L.P.",
+      "fund_key": "roark capital partners iv",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same name and number, vintage 2016.",
+      "candidates": [
+        "roark capital partners iv",
+        "roark capital partners v",
+        "roark capital partners vi"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Sequoia Global Growth Fund III - Endurance Partners, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TA XII, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Candidates are other numbers (XIV-A, XV) of the TA series.",
+      "candidates": [
+        "ta xiv-a",
+        "ta xv"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TPG Asia VIII",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "TPG Asia is a different series from the candidates listed.",
+      "candidates": [
+        "tpg growth ii",
+        "tpg growth iii",
+        "tpg growth iv",
+        "tpg growth v",
+        "tpg healthcare partners",
+        "tpg healthcare partners ii",
+        "tpg healthcare partners iii",
+        "tpg partners",
+        "tpg partners ii",
+        "tpg partners iii",
+        "tpg partners iv",
+        "tpg partners ix",
+        "tpg partners v",
+        "tpg partners vi",
+        "tpg partners vii",
+        "tpg partners viii",
+        "tpg partners x",
+        "tpg star"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Tailwind Capital Partners Fund IV, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No fund IV among candidates; others are different numbers.",
+      "candidates": [
+        "tailwind capital partners",
+        "tailwind capital partners ii",
+        "tailwind capital partners iii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Welsh, Carson, Anderson & Stowe IX, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "No candidate.",
+      "candidates": []
+    }
+  ]
+}

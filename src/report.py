@@ -11,8 +11,6 @@ from src.agent import AgentRun
 from src.matching import LEGAL_RE, name_tokens
 from src.schemas import Mandate
 
-POSITION_FIELDS = ["manager", "region", "strategy", "vehicle_type", "is_evergreen", "vintage",
-                   "nav_musd", "tvpi_computed", "source_file", "source_page"]
 # Vehicle types worth showing: "direct" is the default.
 VEHICLE_LABELS = {"co_investment": "co-invest", "fund_of_funds": "fund of funds",
                   "secondaries": "secondaries"}
@@ -61,7 +59,7 @@ def name_details(run: AgentRun) -> dict[str, str]:
     what was found: "Rhône Capital (asked: Rhone; 3 candidates)",
     "Sixth Cinven Fund (asked: Cinven VI; 1 candidate; WSIB: not held)"."""
     step = next((s for s in run.steps if s.name == "score_positions" and s.error is None), None)
-    if step is None or not isinstance(step.output, dict):
+    if step is None:
         return {}
     counts = step.output.get("manager_candidates", {})
     shown = {}
@@ -137,52 +135,24 @@ def corrected_label(fields: list[str]) -> str:
 
 
 def ranked_table(run: AgentRun) -> list[dict]:
-    """Ranked funds of the run, from its last successful score_positions result.
+    """Ranked positions of the run, from its last successful score_positions result.
 
     Empty if the run has no successful score_positions step.
     """
+    ranking = _last_ranking(run)
+    return [{"rank": i, **fund} for i, fund in enumerate(ranking["funds"], 1)] if ranking else []
+
+
+def _last_ranking(run: AgentRun) -> dict | None:
+    """Output of the last successful score_positions step, if any."""
     outputs = [s.output for s in run.steps if s.name == "score_positions" and s.error is None]
-    if outputs and isinstance(outputs[-1], dict):
-        # Runs saved before WSIB was ranked have no lp.
-        return [{"rank": i, "lp": "OPERF", **fund} for i, fund in enumerate(outputs[-1]["funds"], 1)]
-    return _ranked_table_v1(run)
-
-
-def _ranked_table_v1(run: AgentRun) -> list[dict]:
-    """Runs saved when score_positions took fund_keys and returned a list of scores:
-    merge the score steps and take the fund details from search_positions."""
-    positions: dict[str, dict] = {}
-    scores: dict[str, dict] = {}
-    for step in run.steps:
-        if step.error is not None:
-            continue
-        if step.name == "search_positions":
-            positions.update({p["fund_key"]: p for p in step.output["positions"]})
-        elif step.name == "score_positions":
-            scores.update({s["fund_key"]: s for s in step.output})
-
-    rows = []
-    for key, score in scores.items():
-        position = positions.get(key, {})
-        rows.append({
-            **score,
-            **{f: position.get(f, score.get(f)) for f in POSITION_FIELDS},
-            "corrected_fields": position.get("corrected_fields", []),
-        })
-    rows.sort(key=lambda r: (-r["score"], -(r["nav_musd"] or 0), r["fund_key"]))
-    return [{"rank": i, "lp": "OPERF", **r} for i, r in enumerate(rows, 1)]
+    return outputs[-1] if outputs else None
 
 
 def candidate_total(run: AgentRun) -> int | None:
-    """Candidates matching the mandate, from the last ranking (or search, for older runs)."""
-    total = None
-    for step in run.steps:
-        if step.error is None and isinstance(step.output, dict):
-            if step.name == "score_positions":
-                total = step.output["total_candidates"]
-            elif step.name == "search_positions":
-                total = step.output["total"]
-    return total
+    """Candidates matching the mandate, from the last ranking."""
+    ranking = _last_ranking(run)
+    return ranking["total_candidates"] if ranking else None
 
 
 def coverage(run: AgentRun) -> str:
@@ -190,11 +160,7 @@ def coverage(run: AgentRun) -> str:
     n, total = len(ranked_table(run)), candidate_total(run)
     if not n:
         return "No matching candidate" if total == 0 else "No ranking"
-    last = [s.output for s in run.steps if s.name == "score_positions" and s.error is None][-1]
-    if isinstance(last, list) and total is not None and n < total:
-        # Older runs: the model chose which funds to score, so these are not the top n.
-        return f"{n} of {total} candidates ranked (older run, may miss better funds)"
-    return f"Top {n} of {n if total is None else total}"
+    return f"Top {n} of {total}"
 
 
 def split_reasons(rows: list[dict]) -> tuple[list[str], list[list[str]]]:
@@ -217,12 +183,8 @@ def short_reason(reason: str) -> str:
 
 def lp_lines(run: AgentRun) -> list[str]:
     """One line per LP of the run: report, candidates, private equity allocation."""
-    outputs = [s.output for s in run.steps if s.name == "score_positions" and s.error is None]
-    lps = outputs[-1].get("lps") if outputs and isinstance(outputs[-1], dict) else None
-    if lps is None:  # run saved before WSIB was ranked: the allocation is in the reasons
-        return [f"OPERF: report {run.as_of} · private equity {x.removeprefix(ALLOCATION_REASON)}"
-                for r in ranked_table(run)[:1] for x in r["reasons"]
-                if x.startswith(ALLOCATION_REASON)]
+    ranking = _last_ranking(run)
+    lps = ranking["lps"] if ranking else []
     lines = []
     for lp in lps:
         if lp["report_date"] is None:
@@ -273,7 +235,7 @@ def fund_label(fund: dict) -> str:
     """
     name, manager = fund["fund_name"], fund["manager"]
     label = (CORRECTED if fund["corrected_fields"] else "") + short_name(name)
-    if not manager or manager == "Unknown" or name_tokens(manager)[0] in name_tokens(name):
+    if manager == "Unknown" or name_tokens(manager)[0] in name_tokens(name):
         return label
     return f"{label} · {manager}"
 
@@ -433,7 +395,8 @@ def _ranking_cells(r: dict) -> list:
     tvpi = f"{r['tvpi_computed']:.2f}x" if r["tvpi_computed"] is not None else ""
     first = " (first investment)" if r.get("vintage_source") == "first_investment" else ""
     return [r["rank"], name, r["lp"], r["manager"] or "", _region(r["region"]),
-            strategy_label(r), f"{r['vintage']}{first}", nav, tvpi, f"{r['score']:.2f}", "; ".join(r["reasons"]), source]
+            strategy_label(r), f"{r['vintage']}{first}", nav, tvpi, f"{r['score']:.2f}",
+            "; ".join(r["reasons"]), source]
 
 
 def _table(columns: list[str], rows: list[list]) -> list[str]:

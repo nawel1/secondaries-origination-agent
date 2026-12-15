@@ -207,7 +207,7 @@ if run_id:
         cost = "n/a" if run.cost_usd is None else f"${run.cost_usd:.4f}"
         st.markdown(plain(
             f"Status {run.status} · {run.model} · "
-            f"{run.mandate_prompt or 'prompt not recorded'}, {run.agent_prompt or '?'} · "
+            f"{run.mandate_prompt}, {run.agent_prompt} · "
             f"{run.n_model_calls} model calls · "
             f"{len(run.steps)} tool calls · {run.input_tokens:,} tokens in / "
             f"{run.output_tokens:,} out · cost {cost} · {run.duration_s:.1f} s"

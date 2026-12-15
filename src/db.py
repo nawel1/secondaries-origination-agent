@@ -52,7 +52,8 @@ CREATE TABLE positions (
     check_status TEXT NOT NULL CHECK (check_status IN ('ok', 'to_review'))
 );
 
--- Positions of other LPs (WSIB). Kept apart: only "positions" (OPERF) is ever ranked.
+-- Positions of other LPs (WSIB), kept apart from OPERF's. They are ranked once added up by
+-- fund in other_lp_funds.
 CREATE TABLE other_lp_positions (
     id INTEGER PRIMARY KEY,
     lp TEXT NOT NULL,
@@ -288,6 +289,13 @@ def latest_report_date(conn: sqlite3.Connection) -> date:
     return date.fromisoformat(conn.execute("SELECT MAX(as_of) FROM positions").fetchone()[0])
 
 
+def _rows(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+    """Rows readable by column name, without changing the caller's connection."""
+    cursor = conn.cursor()
+    cursor.row_factory = sqlite3.Row
+    return cursor.execute(sql, params).fetchall()
+
+
 def report_dates(conn: sqlite3.Connection) -> list[date]:
     """Distinct report dates, newest first."""
     rows = conn.execute("SELECT DISTINCT as_of FROM positions ORDER BY as_of DESC")
@@ -302,26 +310,25 @@ def read_scoring_inputs(
     OPERF: its report at as_of. Another LP: its latest report on or before as_of; a vintage can
     be null (nothing invested yet).
     """
-    conn.row_factory = sqlite3.Row
     positions = [
         {**{k: f[k] for k in ("fund_key", "fund_name", "vintage", "nav_musd")},
          "sold_secondary": False}  # no marker in these reports: a sold fund has no NAV left
         for f in read_other_lp_funds(conn, as_of) if f["lp"] == lp
     ] if lp != "OPERF" else [
         {**dict(r), "sold_secondary": bool(r["sold_secondary"])}
-        for r in conn.execute(
+        for r in _rows(conn,
             "SELECT fund_key, fund_name, vintage, nav_musd, sold_secondary "
             "FROM positions WHERE as_of = ?",
             (as_of.isoformat(),),
         )
     ]
     profiles = {}
-    for r in conn.execute("SELECT * FROM fund_profiles"):
+    for r in _rows(conn, "SELECT * FROM fund_profiles"):
         data = {k: r[k] for k in FundProfile.model_fields}
         profiles[r["fund_key"]] = FundProfile(**{**data, "is_evergreen": bool(r["is_evergreen"])})
     allocation = [
         {**dict(r), "as_of": date.fromisoformat(r["as_of"])}
-        for r in conn.execute(
+        for r in _rows(conn,
             "SELECT as_of, actual_pct, target_pct, range_high_pct, note FROM allocation "
             "WHERE lp = ?", (lp,)
         )
@@ -335,16 +342,15 @@ def latest_lp_reports(conn: sqlite3.Connection, as_of: date) -> dict[str, date |
         "SELECT lp, MAX(CASE WHEN as_of <= ? THEN as_of END) FROM other_lp_positions "
         "GROUP BY lp ORDER BY lp",
         (as_of.isoformat(),),
-    ).fetchall()
+    )
     return {lp: date.fromisoformat(report) if report else None for lp, report in rows}
 
 
 def read_other_lp_funds(conn: sqlite3.Connection, as_of: date) -> list[dict]:
     """Funds of the other LPs, each LP from its latest report on or before as_of."""
-    conn.row_factory = sqlite3.Row
     funds = []
     for lp, report in latest_lp_reports(conn, as_of).items():
-        rows = conn.execute(
+        rows = _rows(conn,
             "SELECT * FROM other_lp_funds WHERE lp = ? AND as_of = ? ORDER BY fund_key",
             (lp, report.isoformat() if report else None),
         )
@@ -362,27 +368,26 @@ def read_holdings(conn: sqlite3.Connection, as_of: date) -> list[dict]:
     it is positive; parallel is True if any row is a parallel vehicle. sold: {fund_key: first
     report that marked it sold}, for the funds OPERF no longer holds (WSIB marks no sale).
     """
-    conn.row_factory = sqlite3.Row
     operf = {
         r["fund_key"]: {"nav_musd": r["nav_musd"], "parallel": False, "positions": [
             {k: r[k] for k in ("fund_name", "source_file", "source_page")}]}
-        for r in conn.execute("SELECT * FROM positions WHERE as_of = ? AND nav_musd > 0 "
+        for r in _rows(conn, "SELECT * FROM positions WHERE as_of = ? AND nav_musd > 0 "
                               "AND sold_secondary = 0", (as_of.isoformat(),))}
     sold = {
         r[0]: date.fromisoformat(r[1])
-        for r in conn.execute("SELECT fund_key, MIN(as_of) FROM positions WHERE sold_secondary = 1 "
+        for r in _rows(conn, "SELECT fund_key, MIN(as_of) FROM positions WHERE sold_secondary = 1 "
                               "AND as_of <= ? GROUP BY fund_key", (as_of.isoformat(),))
         if r[0] not in operf}
     holdings = [{"lp": "OPERF", "as_of": as_of, "unmatched": 0, "funds": operf, "sold": sold}]
     for lp, report in latest_lp_reports(conn, as_of).items():
-        rows = conn.execute(
+        rows = _rows(conn,
             "SELECT o.fund_name, o.nav_musd, o.source_file, o.source_page, "
             "m.fund_key, m.match_type, m.method "
             "FROM other_lp_positions o "
             "LEFT JOIN fund_matches m ON m.lp = o.lp AND m.fund_name = o.fund_name "
             "WHERE o.lp = ? AND o.as_of = ? ORDER BY o.id",
             (lp, report.isoformat() if report else None),
-        ).fetchall()
+        )
         funds: dict[str, dict] = {}
         for r in rows:
             if r["fund_key"] is None:

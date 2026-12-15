@@ -215,7 +215,8 @@ def read_corrections(
     for row in rows:
         fund = (row["lp"], row["fund_name"])
         is_none = row["fund_key"] == "none" and not row["match_type"]
-        is_match = row["fund_key"] in fund_keys and row["match_type"] in ("same", "parallel_vehicle")
+        is_match = (row["fund_key"] in fund_keys
+                    and row["match_type"] in ("same", "parallel_vehicle"))
         if fund not in other_funds or fund in corrections or not (is_none or is_match):
             raise ValueError(f"{path}: unknown or duplicate fund, fund_key or match_type: {row}")
         corrections[fund] = row

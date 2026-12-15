@@ -65,11 +65,6 @@ def init_runs_db(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
-    # Databases created before the prompts were recorded: add the columns, keep every row.
-    columns = {r["name"] for r in conn.execute("PRAGMA table_info(runs)")}
-    for column in ("mandate_prompt", "agent_prompt"):
-        if column not in columns:
-            conn.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")
     return conn
 
 
@@ -146,4 +141,5 @@ def get_validations(conn: sqlite3.Connection, run_id: str) -> dict[tuple[str, st
         "SELECT lp, fund_key, decision, note, updated_at FROM validations WHERE run_id = ?",
         (run_id,),
     )
-    return {(r["lp"], r["fund_key"]): {k: r[k] for k in ("decision", "note", "updated_at")} for r in rows}
+    return {(r["lp"], r["fund_key"]): {k: r[k] for k in ("decision", "note", "updated_at")}
+            for r in rows}

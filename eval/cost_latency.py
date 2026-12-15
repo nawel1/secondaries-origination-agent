@@ -2,7 +2,6 @@
 
 Run from the project root:
     python -m eval.cost_latency [--since ISO_DATETIME] [--runs-db PATH]
-        [--agent-prompt agent_v5]
 Both databases are opened read-only. No API call.
 """
 
@@ -31,14 +30,13 @@ def parse_since(text: str) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def load_runs(conn: sqlite3.Connection, since: datetime | None = None,
-              agent_prompt: str | None = None) -> list[dict]:
+def load_runs(conn: sqlite3.Connection, since: datetime | None = None) -> list[dict]:
     """Runs with their tool call count and group ("model, prompt (LPs)"), optionally only those
     started at or after since.
 
-    The prompt and the LPs come from the ranking step; agent_prompt names the prompt of the runs
-    saved before it was recorded. A run that stopped before the ranking (no_criteria) takes the
-    group of the previous run of its model: in a batch, the same one.
+    The prompt comes from the run, the LPs from its ranking step. A run that stopped before the
+    ranking (no_criteria) takes the group of the previous run of its model: in a batch, the same
+    one.
     """
     rows = conn.execute(
         "SELECT r.*, COUNT(s.step_index) AS n_tool_calls, "
@@ -49,13 +47,8 @@ def load_runs(conn: sqlite3.Connection, since: datetime | None = None,
     runs, last_group = [], {}
     for r in rows:
         if r["ranking"]:
-            ranking = json.loads(r["ranking"])
-            # Recorded with the run; before that, in the ranking step; before that, nowhere.
-            recorded = r["agent_prompt"] if "agent_prompt" in r.keys() else None  # noqa: SIM118
-            prompt = recorded or ranking.get("agent_prompt", agent_prompt)
-            lps = ranking.get("lps", ["OPERF"])  # runs saved before WSIB was ranked name no LP
-            last_group[r["model"]] = (r["model"] + (f", {prompt}" if prompt else "")
-                                      + f" ({' + '.join(lps)})")
+            lps = json.loads(r["ranking"])["lps"]
+            last_group[r["model"]] = f"{r['model']}, {r['agent_prompt']} ({' + '.join(lps)})"
         runs.append({**dict(r), "group": last_group.get(r["model"], r["model"])})
     if since is not None:
         runs = [r for r in runs if parse_since(r["started_at"]) >= since]
@@ -63,7 +56,8 @@ def load_runs(conn: sqlite3.Connection, since: datetime | None = None,
 
 
 def model_stats(runs: list[dict]) -> dict[str, dict]:
-    """Counts per model, prompt and LPs, latency, cost and usage. Cost is None if any run has no price."""
+    """Counts per model, prompt and LPs, latency, cost and usage. Cost is None if any run has no
+    price."""
     stats = {}
     for name in sorted({r["group"] for r in runs}):
         group = [r for r in runs if r["group"] == name]
@@ -178,14 +172,12 @@ def main() -> None:
     parser.add_argument("--since", type=parse_since,
                         help="Only runs started at or after this ISO datetime (UTC if no zone).")
     parser.add_argument("--runs-db", type=Path, default=RUNS_DB_PATH)
-    parser.add_argument("--agent-prompt",
-                        help="Prompt of the runs saved before it was recorded, e.g. agent_v5.")
     args = parser.parse_args()
 
     runs_conn = connect_readonly(args.runs_db)
     conn = connect_readonly(DB_PATH)
     try:
-        stats = model_stats(load_runs(runs_conn, args.since, args.agent_prompt))
+        stats = model_stats(load_runs(runs_conn, args.since))
         extraction = extraction_report(conn)
     finally:
         runs_conn.close()

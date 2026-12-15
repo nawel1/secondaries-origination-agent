@@ -151,7 +151,8 @@ def read_wsib(pdf_path: Path) -> tuple[list[ReportPage], list[Position]]:
         n_rows = sum(p.source_page == page.page_number for p in positions)
         rows_in_text = count_fund_rows(page, WSIB_ROW_RE)
         if n_rows or rows_in_text:
-            problems += [f"p.{page.page_number}: {f}" for f in page_flags(page, rows_in_text, n_rows)]
+            problems += [f"p.{page.page_number}: {f}"
+                         for f in page_flags(page, rows_in_text, n_rows)]
     problems += [f"{p.fund_name}: tvpi_mismatch" for p in positions
                  if "tvpi_mismatch" in check_position(p)]
     if problems:

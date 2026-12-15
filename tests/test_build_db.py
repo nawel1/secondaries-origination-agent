@@ -31,7 +31,8 @@ def _aliases(tmp_path, text: str):
 def test_aliases_rename_fund_key(tmp_path):
     conn = _db()
     apply_fund_aliases(
-        conn, _aliases(tmp_path, "old_fund_key,fund_key\nvip iv,vitruvian investment partnership iv\n")
+        conn,
+        _aliases(tmp_path, "old_fund_key,fund_key\nvip iv,vitruvian investment partnership iv\n"),
     )
     keys = [r[0] for r in conn.execute("SELECT fund_key FROM positions")]
     assert keys == ["vitruvian investment partnership iv"]
@@ -101,7 +102,8 @@ def test_report_without_allocation_stops_the_build_before_anything_changes(tmp_p
     monkeypatch.setattr(build_db, "ALLOCATION_PATH", _allocation(tmp_path))
     monkeypatch.setattr(build_db, "make_client", lambda: pytest.fail("API client requested"))
 
-    with pytest.raises(ValueError, match=r"no allocation row for OPERF 2026-09-30 \(operf_pe_2026Q3.pdf\)"):
+    message = r"no allocation row for OPERF 2026-09-30 \(operf_pe_2026Q3.pdf\)"
+    with pytest.raises(ValueError, match=message):
         build_db.main()
     assert db.read_bytes() == b"existing database"
 

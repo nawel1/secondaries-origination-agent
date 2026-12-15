@@ -143,3 +143,19 @@ Mandates with the expected output of the parser, for `python -m eval.mandate_eva
   with mandate_v5, because the manager filter now exists. It was two unsupported criteria; it is now
   include_managers: KKR, Apollo. The results of mandate_v4 and before were measured against the
   old expected output.
+
+## Run databases
+
+Agent runs are saved in data/runs.db, which is not tracked by git (*.db). The database used until
+2026-12-16 (242 runs, 7 decisions) is kept as data/archive/runs_2026-12-16.db, and data/runs.db
+started empty that day. The batch databases (data/runs_batch_agent_v5.db, runs_batch_agent_v6.db,
+runs_heldout_agent_v6.db, runs_heldout_v7.db and the test databases) stay where they are.
+
+The code that read older run formats was removed on 2026-12-16: rankings saved before every
+candidate was ranked (search_positions), runs saved before WSIB was ranked, and runs saved before
+the prompt versions were recorded (the --agent-prompt option). Reports built from old run
+databases need the code version of that time: commit a9f59fa or earlier. This applies to
+answer_check_agent_v5.md, answer_check_agent_v6.md, answer_check_heldout.md and cost_latency.md
+(data/archive/runs_2026-12-16.db, runs_batch_agent_v5.db, runs_batch_agent_v6.db,
+runs_heldout_agent_v6.db, runs_step5_test.db): the current code stops with an error on them. The
+current code still reads runs_heldout_v7.db, runs_mandate_v5_test.db and runs_mandate_v6_test.db.

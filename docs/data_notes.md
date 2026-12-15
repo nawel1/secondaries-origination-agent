@@ -245,7 +245,7 @@ Same investment date and commitment before and after:
   $0.52 to $0.65 per report, $13.14 for the 22 quarters. Output tokens are about 85% of
   the cost. Duration was not recorded. A re-extraction run by mistake (~$0.60) is not
   included.
-- Full extraction takes a while (about 4 sequential API calls per page); results are cached
+- Full extraction takes a while (one API call per page, pages in sequence); results are cached
   in data/interim/ so the database can be rebuilt without new API calls.
  
 ## Quality checks (src/checks.py)

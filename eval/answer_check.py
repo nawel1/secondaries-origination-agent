@@ -1,7 +1,7 @@
 """Check the analyst notes of saved runs against the ranking and the tool results they used.
 
 Run from the project root:
-    python -m eval.answer_check --runs-db PATH [--agent-prompt agent_v5]
+    python -m eval.answer_check --runs-db PATH
 No API call. Errors are certain: the figure, date or citation is not in what the model was given.
 The other findings need a reader: a comparison or a group statement can be right or wrong.
 """
@@ -17,6 +17,7 @@ from eval.cost_latency import load_runs
 from src.agent import AgentRun
 from src.db import connect_readonly
 from src.matching import name_tokens
+from src.report import ranked_table
 from src.runs import load_run
 
 RUNS_DB_PATH = Path("data/runs.db")
@@ -52,7 +53,8 @@ ALLOCATION_RE = re.compile(
 FIGURE_RE = re.compile(r"(?<![\w.])\$?(\d[\d,]*(?:\.\d+)?)(?![\d])")
 FIELD_RE = re.compile(r"\b[a-z]+(?:_[a-z]+)*_(?:computed|signal|source|as_of|musd|pct|date)\b")
 COMPARISON_RE = re.compile(
-    r"\b(?:oldest|youngest|newest|largest|smallest|biggest|highest(?!-ranked)|lowest(?!-ranked)|most distribut\w+"
+    r"\b(?:oldest|youngest|newest|largest|smallest|biggest|highest(?!-ranked)|lowest(?!-ranked)"
+    r"|most distribut\w+"
     r"|earlier[\w ,-]*vintage|full strength|maximum|(?:at least|more than|less than) \d+ years"
     r"|\d+ to \d+ years|half|twice|double)\b", re.IGNORECASE)
 DECISION_RE = re.compile(
@@ -243,18 +245,15 @@ def render_markdown(checked: list[dict], runs_db: Path) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs-db", type=Path, default=RUNS_DB_PATH)
-    parser.add_argument("--agent-prompt",
-                        help="Prompt of the runs saved before it was recorded, e.g. agent_v5.")
     parser.add_argument("--out", type=Path, default=OUT_PATH)
     args = parser.parse_args()
 
     conn = connect_readonly(args.runs_db)
     checked = []
-    for row in load_runs(conn, agent_prompt=args.agent_prompt):
+    for row in load_runs(conn):
         run = load_run(conn, row["run_id"])
-        # No model answer without a ranked fund; older runs have another ranking format.
-        ranking = run.steps[0].output if run.steps else None
-        if run.status != "ok" or not isinstance(ranking, dict) or not ranking.get("funds"):
+        # No model answer without a ranked fund.
+        if run.status != "ok" or not ranked_table(run):
             continue
         findings, counts = check_answer(run)
         checked.append({"group": row["group"], "mandate": run.mandate_text,

@@ -1,4 +1,6 @@
-"""Read-only queries behind the agent: ranking and manager history. SQL values always go through "?" placeholders."""
+"""Read-only queries behind the agent: ranking and manager history.
+
+SQL values always go through "?" placeholders."""
 
 import json
 import sqlite3
@@ -11,8 +13,7 @@ from src.db import latest_lp_reports, latest_report_date, read_scoring_inputs
 from src.schemas import FundScore, Mandate
 from src.scoring import MIN_NAV_MUSD, latest_allocation, score_funds
 
-OPERF_ONLY = ("OPERF",)
-ALL_LPS = ("OPERF", "WSIB")  # default of the app, the command line and the batch
+ALL_LPS = ("OPERF", "WSIB")  # default LPs everywhere: library, app, command line, batch
 
 
 def _in(column: str, values: list) -> str:
@@ -133,7 +134,7 @@ def _public_position(row: dict) -> dict:
 
 def score_positions(
     conn: sqlite3.Connection, mandate: Mandate, as_of: date | None = None, top_n: int = 10,
-    lps: Sequence[str] = OPERF_ONLY,
+    lps: Sequence[str] = ALL_LPS,
 ) -> dict:
     """Rank every candidate of the chosen LPs matching the mandate by sale score; return the best
     top_n. A fund held by two LPs is two positions. "lps" in the result: context of each LP, only
@@ -228,7 +229,7 @@ def _other_lp_history(conn: sqlite3.Connection, manager: str, lp: str, report: d
 
 
 def get_manager_history(conn: sqlite3.Connection, manager: str,
-                        lps: Sequence[str] = OPERF_ONLY, as_of: date | None = None) -> dict:
+                        lps: Sequence[str] = ALL_LPS, as_of: date | None = None) -> dict:
     """All funds of a manager (case-insensitive) held by the chosen LPs, oldest vintage first
     for each LP. Only reports dated as_of (default: the latest) or earlier are read.
 

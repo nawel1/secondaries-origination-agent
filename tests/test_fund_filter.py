@@ -18,7 +18,8 @@ FUNDS = {
     "asian ii": _fund("KKR Asian Fund II", "KKR", "KKR Asian Fund"),
     "asian iii": _fund("KKR Asian Fund III", "KKR", "KKR Asian Fund"),
     "cinven vi": _fund("Sixth Cinven Fund", "Cinven", "Cinven Fund"),
-    "sixth i": _fund("Sixth Street Growth Partners", "Sixth Street", "Sixth Street Growth Partners"),
+    "sixth i": _fund("Sixth Street Growth Partners", "Sixth Street",
+                     "Sixth Street Growth Partners"),
     "sixth ii": _fund("Sixth Street Growth Partners II, L.P.", "Sixth Street",
                       "Sixth Street Growth Partners"),
     "pathway iii": _fund("Pathway Private Equity Fund III", "Pathway", "Pathway Fund"),
@@ -87,8 +88,8 @@ def test_names_become_keys_and_problems_are_reported():
     assert asked == {"rhone v": {"name": "Rhône Partners V", "asked": "Rhone V"}}
     assert resolved.unsupported_criteria == [
         "healthcare",
-        ('fund "KKR Asian": can be KKR Asian Fund, KKR Asian Fund II, KKR Asian Fund III; name one, '
-         'with its number ("I" for the first)'),
+        ('fund "KKR Asian": can be KKR Asian Fund, KKR Asian Fund II, KKR Asian Fund III; '
+         'name one, with its number ("I" for the first)'),
         ('fund "Bridgepoint VI": no fund of this name; closest: Bridgepoint Europe VI, '
          "Bridgepoint Europe VI (Sidecar)"),
         'fund "BCP VII": no fund of this name in the data']

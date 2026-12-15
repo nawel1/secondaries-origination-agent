@@ -4,12 +4,11 @@ Run from the project root: python -m scripts.score [--as-of 2026-06-30] [--top 2
 """
 
 import argparse
-import sqlite3
 from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from src.db import latest_report_date, report_dates
+from src.db import connect_readonly, latest_report_date, report_dates
 from src.tools import score_lps
 
 DB_PATH = Path("data/portfolio.db")
@@ -19,10 +18,11 @@ TOP_N = 20
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--as-of", type=date.fromisoformat, help="Report date (default: latest).")
-    parser.add_argument("--top", type=int, default=TOP_N, help=f"Funds to print (default: {TOP_N}).")
+    parser.add_argument("--top", type=int, default=TOP_N,
+                        help=f"Funds to print (default: {TOP_N}).")
     args = parser.parse_args()
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = connect_readonly(DB_PATH)
     as_of = args.as_of or latest_report_date(conn)
     if as_of not in report_dates(conn):
         raise SystemExit(f"no report at {as_of}")

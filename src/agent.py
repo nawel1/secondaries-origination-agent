@@ -19,8 +19,8 @@ from src.manager_filter import read_aliases, read_managers, resolve_managers
 from src.schemas import Mandate
 from src.scoring import MIN_NAV_MUSD
 from src.tools import (
+    ALL_LPS,
     MANAGER_HISTORY_TOOL,
-    OPERF_ONLY,
     ManagerHistoryInput,
     get_manager_history,
     lp_reports,
@@ -71,7 +71,7 @@ class AgentRun(BaseModel):
     status: Literal["ok", "max_steps", "error", "no_criteria"] = "ok"
     answer: str = ""
     error: str | None = None
-    # Prompts in force, also for a run that stopped before using them; null in older runs.
+    # Prompts in force, also for a run that stopped before using them.
     mandate_prompt: str | None = None
     agent_prompt: str | None = None
     steps: list[AgentStep] = Field(default_factory=list)
@@ -191,7 +191,7 @@ def run_agent(
     as_of: date | None = None,
     max_steps: int = 8,
     prices: dict[str, tuple[float, float]] = PRICES_PER_MTOK,
-    lps: Sequence[str] = OPERF_ONLY,
+    lps: Sequence[str] = ALL_LPS,
 ) -> AgentRun:
     """Run the agent on one mandate. Always returns an AgentRun, even on failure.
 

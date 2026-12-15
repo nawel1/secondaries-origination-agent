@@ -36,10 +36,12 @@ def _run(answer: str) -> AgentRun:
          "source_file": WSIB, "source_page": 3}]}
     return AgentRun(
         run_id="r", started_at=datetime(2026, 12, 14, tzinfo=UTC), model="m",
+        agent_prompt="agent_v6",
         mandate_text="Buyout, at least 8 years old, NAV above $50M",
         mandate=Mandate(strategies=["buyout"], age_min_years=8, nav_min_musd=50.0),
         as_of=date(2026, 6, 30), answer=answer, steps=[
-            AgentStep(name="score_positions", input={}, output=ranking, duration_s=0.1),
+            AgentStep(name="score_positions", input={"lps": ["OPERF", "WSIB"]}, output=ranking,
+                      duration_s=0.1),
             AgentStep(name="get_manager_history", input={}, output=history, duration_s=0.1)])
 
 
@@ -48,13 +50,15 @@ def _found(answer: str) -> list[tuple[str, str]]:
 
 
 @pytest.mark.parametrize("answer", [
-    "**Rhône Partners V (OPERF).** 11 years old, NAV $256.5M, TVPI 2.09 (operf_pe_2026Q2.pdf, p. 7).",
+    ("**Rhône Partners V (OPERF).** 11 years old, NAV $256.5M, TVPI 2.09 "
+     "(operf_pe_2026Q2.pdf, p. 7)."),
     "**Rhône Partners V**\n\n- NAV is $256.5M, rank 1, score 0.66.\n- $281.7M on $257.3M.",
     "WSIB holds KKR Asian Fund IV (2021, NAV $494.2M, wsib_2026Q2.pdf p.3), sold 2021-03-31.",
     "OPERF is at 23.1% against a 20.0% target. WSIB's falls to 23.0% by 2029.",
     "Criteria: at least 8 years old, NAV above $50M. 43 candidates.",
     # A name made of common words still names its fund.
-    "**Capital International Private Equity Fund VI** has a NAV of $2.5M (operf_pe_2026Q2.pdf, p. 2).",
+    ("**Capital International Private Equity Fund VI** has a NAV of $2.5M "
+     "(operf_pe_2026Q2.pdf, p. 2)."),
     "This is the highest-ranked position.",
 ])
 def test_correct_answers_raise_nothing(answer):
@@ -109,7 +113,8 @@ def test_citation_of_another_figure_after_the_allocation_is_not_an_error():
 
 
 def test_bullets_are_about_the_fund_of_their_heading():
-    answer = "**MBK Partners Fund IV**\n- NAV is $256.5M.\n\n**Rhône Partners V**\n- NAV is $256.5M."
+    answer = ("**MBK Partners Fund IV**\n- NAV is $256.5M.\n\n"
+              "**Rhône Partners V**\n- NAV is $256.5M.")
     assert _found(answer) == [("figure of another fund", "256.5")]
 
 
@@ -130,10 +135,10 @@ def test_main_reads_the_chosen_database_and_skips_runs_without_notes(tmp_path, m
     save_run(conn, _run("").model_copy(update={"run_id": "n", "status": "no_criteria",
                                               "steps": []}))
     conn.close()
-    monkeypatch.setattr("sys.argv", ["x", "--runs-db", str(db), "--agent-prompt", "agent_v5",
-                                     "--out", str(out)])
+    monkeypatch.setattr("sys.argv", ["x", "--runs-db", str(db), "--out", str(out)])
     answer_check.main()
-    assert "| m, agent_v5 (OPERF) | 1 | 1 | 0 | 1 | 1 | 0 |" in out.read_text(encoding="utf-8")
+    assert ("| m, agent_v6 (OPERF + WSIB) | 1 | 1 | 0 | 1 | 1 | 0 |"
+            in out.read_text(encoding="utf-8"))
 
 
 def test_agent_v6_gives_no_example_year_and_forbids_calculations():

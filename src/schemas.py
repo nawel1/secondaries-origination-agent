@@ -15,7 +15,8 @@ MatchType: TypeAlias = Literal["same", "parallel_vehicle"]
 class PositionRow(BaseModel):
     fund_name: str = Field(
         min_length=1,
-        description="Fund name exactly as printed, without the leading asterisk or trailing footnote markers.",
+        description="Fund name exactly as printed, without the leading asterisk or trailing "
+        "footnote markers.",
     )
     vintage: int = Field(ge=1980, description="Vintage year of the fund.")
     commitment_musd: float = Field(
@@ -30,7 +31,8 @@ class PositionRow(BaseModel):
         description="Total capital distributed to Oregon to date, in millions of USD.",
     )
     nav_musd: float = Field(
-        description="Fair market value of Oregon's remaining interest, in millions of USD. Can be negative: amounts in parentheses like ($3.5) mean -3.5."
+        description="Fair market value of Oregon's remaining interest, in millions of USD. Can be "
+        "negative: amounts in parentheses like ($3.5) mean -3.5."
     )
     tvpi_reported: float | None = Field(
         None,
@@ -38,7 +40,8 @@ class PositionRow(BaseModel):
     )
     irr_reported_pct: float | None = Field(
         None,
-        description="IRR in percent as printed (29.0% -> 29.0). Can be negative. Null if NM, n.m. or blank.",
+        description="IRR in percent as printed (29.0% -> 29.0). Can be negative. Null if NM, n.m. "
+        "or blank.",
     )
     sold_secondary: bool = Field(
         False,
@@ -245,7 +248,8 @@ class FundProfile(BaseModel):
         "into the same vehicle instead of launching successor funds. Most funds: false."
     )
     confidence: Confidence = Field(
-        description="How sure the classification is. Use 'low' when the name gives little information."
+        description="How sure the classification is. Use 'low' when the name gives little "
+        "information."
     )
 
 

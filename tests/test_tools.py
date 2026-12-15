@@ -107,7 +107,8 @@ def test_filter_exclusions_remove_only_the_named_value(conn):
     assert _candidates(conn, Mandate(exclude_regions=["north_america", "global"])) == [obrien]
     assert _candidates(conn, Mandate(exclude_strategies=["venture", "credit"])) == [viii, x]
     assert _candidates(conn, Mandate(exclude_vehicle_types=["direct"])) == []
-    assert _candidates(conn, Mandate(exclude_vehicle_types=["secondaries"])) == [viii, x, usv, obrien]
+    assert _candidates(conn, Mandate(exclude_vehicle_types=["secondaries"])) == [
+        viii, x, usv, obrien]
 
 
 def test_filter_exclusion_combined_with_included_values(conn):
@@ -160,7 +161,8 @@ def test_score_positions_ranks_candidates_with_details(conn):
 
 
 def test_score_positions_returns_corrected_fields(conn):
-    corrected = {f["fund_key"]: f["corrected_fields"] for f in score_positions(conn, Mandate())["funds"]}
+    corrected = {f["fund_key"]: f["corrected_fields"]
+                 for f in score_positions(conn, Mandate())["funds"]}
     assert corrected["usv 2014"] == ["series"]
     assert corrected["advent international gpe viii"] == []
 
@@ -393,8 +395,10 @@ def test_other_lps_never_change_the_operf_ranking(conn, two_lps):
     assert [s for lp, s in merged if lp == "OPERF"] == [s for _, s in before]
     assert len(merged) == len(before) + 2
     assert [s.score for _, s in merged] == sorted((s.score for _, s in merged), reverse=True)
-    # Without a choice of LPs, only OPERF is ranked.
-    assert score_positions(two_lps, Mandate()) == score_positions(conn, Mandate())
+    # Without a choice of LPs, both are ranked, as in the app.
+    assert score_positions(two_lps, Mandate()) == score_positions(two_lps, Mandate(), lps=BOTH)
+    assert score_positions(two_lps, Mandate(), lps=("OPERF",))["funds"] == (
+        score_positions(conn, Mandate())["funds"])
 
 
 def test_no_other_lp_before_its_first_report(two_lps, tmp_path):
@@ -457,13 +461,15 @@ def test_manager_history_names_the_lp_of_each_fund(two_lps):
         ("OPERF", SHARED), ("OPERF", "advent international gpe x"), ("WSIB", SHARED)]
     assert (history[2]["latest_nav_musd"], history[2]["source_page"]) == (70.0, 1)
     assert "first_sold_as_of" not in history[2]  # WSIB does not report it
-    assert {f["lp"] for f in get_manager_history(two_lps, "Advent International")["funds"]} == {
-        "OPERF"}
+    assert get_manager_history(two_lps, "advent international") == (
+        get_manager_history(two_lps, "advent international", BOTH))  # both LPs by default
+    assert {f["lp"] for f in get_manager_history(
+        two_lps, "Advent International", ("OPERF",))["funds"]} == {"OPERF"}
 
 
 def test_similar_managers_come_from_the_chosen_lps(two_lps):
-    assert get_manager_history(two_lps, "Alone")["similar_managers"] == []
-    assert get_manager_history(two_lps, "Alone", BOTH)["similar_managers"] == ["Alone Partners"]
+    assert get_manager_history(two_lps, "Alone", ("OPERF",))["similar_managers"] == []
+    assert get_manager_history(two_lps, "Alone")["similar_managers"] == ["Alone Partners"]
     assert get_manager_history(two_lps, "Orchid Asia", ("WSIB",))["similar_managers"] == []
 
 

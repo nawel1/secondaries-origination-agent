@@ -1,0 +1,290 @@
+{
+  "calls": [
+    {
+      "created_at": "2026-12-13T22:02:47.694712+00:00",
+      "model": "claude-sonnet-5-5",
+      "prompt_version": "match_v1",
+      "n_funds": 25,
+      "input_tokens": 3674,
+      "output_tokens": 3339
+    }
+  ],
+  "matches": [
+    {
+      "lp": "WSIB",
+      "fund_name": "Advent International GPE VII-B, L.P.",
+      "fund_key": "advent international gpe vii c",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same fund GPE VII, different entity letter (B vs C).",
+      "candidates": [
+        "advent international gpe vii c"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Doughty Hanson & Co Fund II, L.P.",
+      "fund_key": "doughty hanson & co ii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same manager, series and number; vintage 1995 fits.",
+      "candidates": [
+        "doughty hanson & co ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "GTCR Fund XII, L.P.",
+      "fund_key": "gtcr fund xii-ab",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same GTCR Fund XII; only the candidate carries the AB entity suffix.",
+      "candidates": [
+        "gtcr fund xii-ab"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "GTCR Fund XIII, L.P.",
+      "fund_key": "gtcr fund xiii-ab",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same GTCR Fund XIII; only the candidate carries the AB entity suffix.",
+      "candidates": [
+        "gtcr fund xiii-ab"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR E2 Investors, L.P.",
+      "fund_key": "kkr e2 investors (euro 2 annex fund)",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same E2 Investors annex vehicle; the KKR Asian Fund is a different fund.",
+      "candidates": [
+        "kkr asian fund",
+        "kkr e2 investors (euro 2 annex fund)"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Nordic Capital Fund VIII, L.P.",
+      "fund_key": "nordic capital viii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same manager, series and number, same 2013 vintage.",
+      "candidates": [
+        "nordic capital viii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Advent International GPE XI-E SCSp",
+      "fund_key": "advent international gpe xi scsp",
+      "match_type": "parallel_vehicle",
+      "confidence": "medium",
+      "reason": "Same GPE XI fund; only A names the XI-E entity.",
+      "candidates": [
+        "advent international gpe xi scsp"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax Europe VII-A, L.P.",
+      "fund_key": "apax europe vii",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same Apax Europe VII; only A names the VII-A entity.",
+      "candidates": [
+        "apax europe vii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax IX USD, L.P.",
+      "fund_key": "apax ix",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same Apax IX; only A carries the USD version suffix.",
+      "candidates": [
+        "apax ix"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Apax VIII",
+      "fund_key": "apax viii usd",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same Apax VIII; only the candidate carries the USD suffix.",
+      "candidates": [
+        "apax viii usd"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR Beatrice, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "medium",
+      "reason": "Single-company vehicle, not the KKR Non-Fund bucket.",
+      "candidates": [
+        "kkr non-fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KKR Red Lion, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "medium",
+      "reason": "Single-company vehicle, not the KKR Non-Fund bucket.",
+      "candidates": [
+        "kkr non-fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TA XIV, L.P.",
+      "fund_key": "ta xiv-a",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same TA XIV; only the candidate carries the A entity letter.",
+      "candidates": [
+        "ta xiv-a"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Advent International GPE VI L.P.",
+      "fund_key": "advent international gpe vi a",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same GPE VI; only the candidate carries the entity letter A.",
+      "candidates": [
+        "advent international gpe vi a"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Advent Latin American Private Equity Fund VI-H, L.P.",
+      "fund_key": "advent latin american private equity fund vi c",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same LatAm Fund VI, different entity letter (H vs C).",
+      "candidates": [
+        "advent latin american private equity fund vi c"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "GTCR Strategic Growth Fund I LP",
+      "fund_key": "gtcr strategic growth fund",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "First fund written with and without its number.",
+      "candidates": [
+        "gtcr strategic growth fund"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "GTCR Strategic Growth Fund II LP",
+      "fund_key": "gtcr strategic growth ii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same series and number, abbreviated wording.",
+      "candidates": [
+        "gtcr strategic growth ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "Joseph Littlejohn Levy Fund II, L.P.",
+      "fund_key": "joseph, littlejohn & levy fund ii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same fund name with punctuation differences, same 1994 vintage.",
+      "candidates": [
+        "joseph, littlejohn & levy fund ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "KSL Capital Partners Supplemental II TE, L.P.",
+      "fund_key": "ksl capital partners supplemental ii",
+      "match_type": "parallel_vehicle",
+      "confidence": "high",
+      "reason": "Same Supplemental II; only A carries the TE (tax-exempt) suffix.",
+      "candidates": [
+        "ksl capital partners supplemental ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "TWCP, L.P.",
+      "fund_key": "thomas weisel capital partners",
+      "match_type": "same",
+      "confidence": "medium",
+      "reason": "TWCP abbreviates Thomas Weisel Capital Partners; dates fit.",
+      "candidates": [
+        "thomas weisel capital partners"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "MatlinPatterson Global Opp. Ptnrs. III",
+      "fund_key": "matlinpatterson global opportunities partners iii",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Abbreviated name of the same fund, same vintage.",
+      "candidates": [
+        "matlinpatterson global opportunities partners iii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HarbourVest International PEP II - Direct Fund, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "low",
+      "reason": "Candidate does not say Direct or Partnership, and the Partnership block competes for it.",
+      "candidates": [
+        "harbourvest international pep ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HarbourVest International PEP II - Partnership Fund, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "low",
+      "reason": "Candidate does not say Direct or Partnership, and the Direct block competes for it.",
+      "candidates": [
+        "harbourvest international pep ii"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HarbourVest Int'l PEP III - Direct Fund, L.P.",
+      "fund_key": null,
+      "match_type": null,
+      "confidence": "high",
+      "reason": "Candidate is the Partnership fund, a different vehicle from the Direct fund.",
+      "candidates": [
+        "harbourvest international pep iii - partnership"
+      ]
+    },
+    {
+      "lp": "WSIB",
+      "fund_name": "HarbourVest Int'l PEP III - Partnership Fund, L.P.",
+      "fund_key": "harbourvest international pep iii - partnership",
+      "match_type": "same",
+      "confidence": "high",
+      "reason": "Same PEP III Partnership fund, same 1998 vintage.",
+      "candidates": [
+        "harbourvest international pep iii - partnership"
+      ]
+    }
+  ]
+}

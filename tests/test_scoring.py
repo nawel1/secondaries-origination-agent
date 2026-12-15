@@ -47,7 +47,8 @@ def _pos(fund_key: str, vintage: int, nav: float = 100.0, sold: bool = False) ->
 # Signals
 
 
-@pytest.mark.parametrize(("age", "expected"), [(0, 0.0), (5, 0.0), (8, 3 / 7), (12, 1.0), (20, 1.0)])
+@pytest.mark.parametrize(("age", "expected"),
+                         [(0, 0.0), (5, 0.0), (8, 3 / 7), (12, 1.0), (20, 1.0)])
 def test_age_signal_bounds(age, expected):
     assert age_signal(age) == pytest.approx(expected)
 

@@ -121,7 +121,7 @@ def test_code_ranks_then_the_model_comments(conn):
     ranking, history = run.steps
     assert (ranking.name, ranking.error) == ("score_positions", None)
     assert ranking.input == {"mandate": BUYOUT.model_dump(), "as_of": "2026-06-30", "top_n": 10,
-                             "lps": ["OPERF"]}
+                             "lps": ["OPERF", "WSIB"]}  # both LPs by default
     assert ranking.output["total_candidates"] == 1
     assert history.name == "get_manager_history"
 
@@ -181,7 +181,8 @@ def test_table_and_export_read_the_ranking_step(conn):
     [row] = ranked_table(run)
     assert (row["rank"], row["fund_key"]) == (1, "advent international gpe x")
     saved = {("OPERF", "advent international gpe x"): {"decision": "shortlist", "note": "call"}}
-    assert "| 1 | Advent International GPE X | OPERF | Advent International |" in export_markdown(run, saved)
+    assert ("| 1 | Advent International GPE X | OPERF | Advent International |"
+            in export_markdown(run, saved))
 
 
 @pytest.mark.parametrize(("tool", "tool_input", "message"), [
@@ -290,7 +291,8 @@ def test_parse_mandate_uses_the_given_prompt(tmp_path):
 FILTER_VALUES = {
     "vintage_min": 2010, "vintage_max": 2015, "age_min_years": 5, "age_max_years": 10,
     "nav_min_musd": 1.0, "nav_max_musd": 50.0, "tvpi_min": 1.5, "tvpi_max": 2.0,
-    "include_managers": ["KKR"], "exclude_managers": ["TPG"], "include_funds": ["TPG Growth V"], "strategies": ["buyout"],
+    "include_managers": ["KKR"], "exclude_managers": ["TPG"], "include_funds": ["TPG Growth V"],
+    "strategies": ["buyout"],
     "vehicle_types": ["direct"], "regions": ["global"], "exclude_strategies": ["venture"],
     "exclude_vehicle_types": ["secondaries"], "exclude_regions": ["asia"],
 }
@@ -359,7 +361,8 @@ def test_managers_are_matched_before_the_ranking(conn):
     run = _run(_parsed(include_managers=["Advent", "EQT"]), conn)
     assert run.status == "ok"
     assert run.mandate.include_managers == ["Advent International"]
-    assert run.mandate.unsupported_criteria == ['manager "EQT": no fund of this manager in the data']
+    assert run.mandate.unsupported_criteria == [
+        'manager "EQT": no fund of this manager in the data']
     [ranking] = run.steps
     assert ranking.input["managers_asked"] == {"Advent International": "Advent"}
     assert ranking.output["manager_candidates"] == {"Advent International": 1}
@@ -401,7 +404,8 @@ def test_funds_are_matched_before_the_ranking(conn):
     assert run.mandate.include_funds == [GPE_X]
     assert run.mandate.unsupported_criteria == ['fund "BCP VII": no fund of this name in the data']
     [ranking] = run.steps
-    assert ranking.output["fund_status"] == {GPE_X: {"OPERF": "candidate"}}
+    assert ranking.output["fund_status"] == {GPE_X: {"OPERF": "candidate",
+                                                     "WSIB": "no report yet"}}
     # The model reads the name of the fund, not its key.
     message = client.create_calls[0]["messages"][0]["content"]
     assert '"include_funds": [\n    "Advent International GPE X"\n  ]' in message
@@ -415,7 +419,8 @@ def test_unknown_funds_only_never_widen_the_search(conn):
 
 
 def test_an_unknown_manager_does_not_stop_a_known_fund(conn):
-    run = _run(_parsed(include_managers=["EQT"], include_funds=["Advent International GPE X"]), conn)
+    parsed = _parsed(include_managers=["EQT"], include_funds=["Advent International GPE X"])
+    run = _run(parsed, conn)
     assert (run.status, run.mandate.include_managers) == ("ok", [])
     assert run.steps[0].output["total_candidates"] == 1
 
@@ -423,7 +428,7 @@ def test_an_unknown_manager_does_not_stop_a_known_fund(conn):
 def test_no_candidate_answer_says_what_each_lp_holds(conn):
     run = _run(_parsed(include_funds=["Advent International GPE X"], vintage_max=1990), conn)
     assert run.answer == (NO_CANDIDATE_ANSWER + " Advent International GPE X "
-                          "(OPERF: ruled out by another criterion).")
+                          "(OPERF: ruled out by another criterion, WSIB: no report yet).")
 
 
 # Prompt versions
