@@ -291,6 +291,5 @@ class FundScore(BaseModel):
     nav_musd: float
     age_signal: float = Field(ge=0, le=1)
     non_reup_signal: float = Field(ge=0, le=1)
-    allocation_pressure: float = Field(ge=0, le=1)
     score: float = Field(ge=0, le=1)
     reasons: list[str] = Field(default_factory=list, description="Built by code, not by the LLM.")

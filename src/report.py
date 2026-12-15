@@ -15,14 +15,17 @@ from src.schemas import Mandate
 VEHICLE_LABELS = {"co_investment": "co-invest", "fund_of_funds": "fund of funds",
                   "secondaries": "secondaries"}
 SHORT_VEHICLES = {**VEHICLE_LABELS, "co_investment": "co-inv.", "fund_of_funds": "FoF"}
-ALLOCATION_REASON = "PE allocation "
 # Reasons of src/scoring.py as shown in the app table; the export keeps the full text.
 SHORT_REASONS = {"no successor fund of the series in the portfolio": "no successor",
                  "evergreen fund": "evergreen"}
 UNTESTED = ("The score was checked against OPERF's past sales only. WSIB does not mark sold funds, "
             "so its ranking could not be tested.")
+# Both LPs in one ranking: the ages are not measured the same way.
+WSIB_AGE_NOTE = ("For a fund OPERF does not hold, the WSIB age counts from WSIB's first investment "
+                 "year, which can be a year after the vintage: such a fund can rank a little low.")
 CORRECTED = "¹ "  # before the name, so that a cut-off cell keeps it
 APP_LP_DEFAULT = "All"
+TIE_NOTE = "Equal scores are ordered by NAV, largest first."
 CORRECTED_CAPTION = "¹: classification corrected by hand"
 # Text shown for a source_link (the label is its query string).
 SOURCE_LABEL_RE = r"\?(.*)#page="
@@ -166,10 +169,9 @@ def coverage(run: AgentRun) -> str:
 def split_reasons(rows: list[dict]) -> tuple[list[str], list[list[str]]]:
     """(reasons identical across all funds, the other reasons of each fund).
 
-    The allocation is left out: it belongs to the LP and is shown by lp_lines. With a single
-    fund nothing is shared: its reasons all stay with it.
+    With a single fund nothing is shared: its reasons all stay with it.
     """
-    reasons = [[x for x in r["reasons"] if not x.startswith(ALLOCATION_REASON)] for r in rows]
+    reasons = [list(r["reasons"]) for r in rows]
     if len(rows) < 2:
         return [], reasons
     shared = [x for x in reasons[0] if all(x in other for other in reasons)]
@@ -182,7 +184,8 @@ def short_reason(reason: str) -> str:
 
 
 def lp_lines(run: AgentRun) -> list[str]:
-    """One line per LP of the run: report, candidates, private equity allocation."""
+    """One line per LP of the run: report, candidates, private equity allocation (context, not
+    part of the score). Notes when another LP than OPERF is ranked."""
     ranking = _last_ranking(run)
     lps = ranking["lps"] if ranking else []
     lines = []
@@ -194,8 +197,11 @@ def lp_lines(run: AgentRun) -> list[str]:
         lines.append(f"{lp['lp']}: report {lp['report_date']} · {lp['candidates']} candidates · "
                      f"private equity {lp['pe_allocation_pct']:.1f}% vs {lp['pe_target_pct']:.1f}%"
                      f"{note}")
-    if any(lp["lp"] != "OPERF" and lp["report_date"] for lp in lps):
+    ranked = {lp["lp"] for lp in lps if lp["report_date"]}
+    if ranked - {"OPERF"}:
         lines.append(UNTESTED)
+    if {"OPERF", "WSIB"} <= ranked:
+        lines.append(WSIB_AGE_NOTE)
     return lines
 
 
@@ -314,6 +320,12 @@ def lp_choices(lps: list[str]) -> dict[str, tuple[str, ...]]:
     """Choices of "Positions to rank" in the app: each LP, then all of them (APP_LP_DEFAULT), the
     default as for the command line and the batch."""
     return {**{lp: (lp,) for lp in lps}, "All": tuple(lps)}
+
+
+def tie_note(rows: list[dict]) -> str:
+    """Says how equal scores are ordered, when two rows shown have the same score."""
+    scores = [r["score"] for r in rows]
+    return TIE_NOTE if len(set(scores)) < len(scores) else ""
 
 
 def corrected_caption(rows: list[dict]) -> str:
@@ -435,6 +447,8 @@ def export_markdown(run: AgentRun, validations: dict[tuple[str, str], dict],
     ]
     if shortlisted:
         if line := holders_line(shortlisted, holdings, run.as_of):
+            lines += [line, ""]
+        if line := tie_note(shortlisted):
             lines += [line, ""]
         show = any(h["as_of"] for h in _holders_to_show(shortlisted, holdings))
         lines += _table(

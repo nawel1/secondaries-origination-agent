@@ -117,8 +117,6 @@ def common_values(run: AgentRun) -> list[float]:
     for lp in ranking.get("lps", []):
         values += [v for v in lp.values() if isinstance(v, int | float)]
         values += map(float, re.findall(r"\d+(?:\.\d+)?", lp.get("pe_target_note") or ""))
-    for reason in (r for f in ranking["funds"] for r in f["reasons"] if "allocation" in r):
-        values += map(float, re.findall(r"\d+(?:\.\d+)?", reason))
     values += [v for v in run.mandate.model_dump().values() if isinstance(v, int | float)]
     values += [float(n.replace(",", "")) for n in FIGURE_RE.findall(run.mandate_text)]
     return [*values, ranking["total_candidates"], len(ranking["funds"])]

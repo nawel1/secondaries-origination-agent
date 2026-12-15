@@ -15,8 +15,9 @@ PDF -> extraction -> checks -> data/portfolio.db -> classification (+ correction
 One extraction function per source, both returning Position records: Claude for OPERF
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
 OPERF rows go to the positions table; WSIB rows to other_lp_positions, then added up by fund
-in other_lp_funds (src/other_lp.py). score_lps (src/tools.py) scores each LP with its own
-allocation and successors. A run ranks both LPs by default, in the app, the command line
+in other_lp_funds (src/other_lp.py). score_lps (src/tools.py) scores each LP on its own
+successor funds; its allocation is context, never part of the score. A run ranks both LPs by
+default, in the app, the command line
 (scripts/run_agent.py) and the batch (eval/run_mandate_batch.py); `--lp OPERF` for OPERF only.
 A position is an LP and a fund: decisions in runs.db are keyed by run, LP and fund.
 fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,

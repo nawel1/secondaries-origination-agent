@@ -1,35 +1,17 @@
 # Cost and latency
 
-## Agent runs (data/runs_batch_agent_v6.db)
+## Agent runs (data/runs_batch_nopressure.db)
 
 Latency and cost per run are over all runs, failed ones included. Cost per successful run = total cost of all runs / number of ok runs. n/a: no price for the model.
 
-### claude-haiku-5-5, agent_v6 (OPERF + WSIB)
-
-- Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
-- Latency p50 / p95: 15.1 s / 21.2 s (n=18)
-- Cost per run mean / p50 / p95: $0.0031 / $0.0034 / $0.0042 (n=18)
-- Cost per successful run: $0.0033 (17 ok of 18)
-- Mean tokens: 15774 in / 3019 out
-- Mean model calls / tool calls: 1.8 / 3.3
-
 ### claude-sonnet-5-5, agent_v6 (OPERF + WSIB)
 
-- Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
-- Latency p50 / p95: 16.9 s / 20.4 s (n=18)
-- Cost per run mean / p50 / p95: $0.0531 / $0.0599 / $0.0692 (n=18)
-- Cost per successful run: $0.0562 (17 ok of 18)
-- Mean tokens: 16068 in / 2092 out
-- Mean model calls / tool calls: 1.8 / 4.0
-
-### claude-sonnet-5-5, agent_v6 (OPERF)
-
-- Runs: 18 (ok 17, max_steps 0, error 0, no_criteria 1)
-- Latency p50 / p95: 13.6 s / 17.4 s (n=18)
-- Cost per run mean / p50 / p95: $0.0438 / $0.0516 / $0.0575 (n=18)
-- Cost per successful run: $0.0464 (17 ok of 18)
-- Mean tokens: 13781 in / 1628 out
-- Mean model calls / tool calls: 1.7 / 3.7
+- Runs: 18 (ok 18, max_steps 0, error 0, no_criteria 0)
+- Latency p50 / p95: 17.7 s / 23.5 s (n=18)
+- Cost per run mean / p50 / p95: $0.0598 / $0.0622 / $0.0778 (n=18)
+- Cost per successful run: $0.0598 (18 ok of 18)
+- Mean tokens: 18230 in / 2330 out
+- Mean model calls / tool calls: 1.9 / 4.2
 
 ## Extraction (data/portfolio.db, extraction_runs)
 

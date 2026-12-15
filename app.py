@@ -29,6 +29,7 @@ from src.report import (
     ranked_table,
     shortlist_rows,
     split_reasons,
+    tie_note,
 )
 from src.runs import (
     get_validations,
@@ -81,8 +82,9 @@ lp_reports = {"OPERF": as_of, **latest_lp_reports(conn, as_of)}
 LP_CHOICES = lp_choices(list(lp_reports))
 lps = LP_CHOICES[st.sidebar.radio(
     "Positions to rank", LP_CHOICES, index=list(LP_CHOICES).index(APP_LP_DEFAULT), horizontal=True,
-    help="For a new run. Each LP is scored with its own allocation and portfolio. Broad "
-         "mandates can fill the top 10 with one LP: choose an LP to see its own best positions.",
+    help="For a new run. Each LP is scored on its own portfolio; its private equity allocation "
+         "is shown as context, not used in the score. Broad mandates can fill the top 10 with "
+         "one LP: choose an LP to see its own best positions.",
 )]
 for lp in lps:
     if lp_reports[lp] is None:
@@ -152,6 +154,8 @@ if run_id:
         if line := holders_line(rows, holdings, run.as_of, marker=True):
             st.caption(plain(line))
         if line := corrected_caption(rows):
+            st.caption(line)
+        if line := tie_note(rows):
             st.caption(line)
         st.caption("Double-click a Decision or Note cell to edit. Changes are saved automatically.")
         st.data_editor(

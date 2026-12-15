@@ -204,12 +204,12 @@ def score_lps(conn: sqlite3.Connection, as_of: date,
               lps: Sequence[str] | None = None) -> list[tuple[str, FundScore]]:
     """(LP, score) of every candidate of the chosen LPs (default: all), best first.
 
-    Each LP is scored on its own: its allocation, its successor funds. An LP without a report on
-    or before as_of is left out.
+    Each LP is scored on its own portfolio (its successor funds); the allocation is not part of
+    the score. An LP without a report on or before as_of is left out.
     """
     reports = lp_reports(conn, as_of)
     scores = [(lp, s) for lp in (reports if lps is None else lps) if reports[lp]
-              for s in score_funds(as_of, *read_scoring_inputs(conn, as_of, lp))]
+              for s in score_funds(as_of, *read_scoring_inputs(conn, as_of, lp)[:2])]
     return sorted(scores, key=lambda x: (-x[1].score, -x[1].nav_musd, x[1].fund_key, x[0]))
 
 

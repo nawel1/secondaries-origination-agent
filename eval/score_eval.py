@@ -112,8 +112,8 @@ def evaluate(conn: sqlite3.Connection) -> list[dict]:
     decisions = []
     for decision in sorted(sold_by_date):
         prev = max(d for d in dates if d < decision)
-        positions, profiles, allocation = read_scoring_inputs(conn, prev)
-        scores = score_funds(prev, positions, profiles, allocation)
+        positions, profiles, _ = read_scoring_inputs(conn, prev)
+        scores = score_funds(prev, positions, profiles)
         decisions.append(
             evaluate_decision(prev, decision, scores, positions, sold_by_date[decision])
         )

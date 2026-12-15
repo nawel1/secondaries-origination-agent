@@ -207,7 +207,10 @@ Same investment date and commitment before and after:
 ### LPs in the app and the export
 - The sidebar chooses the LPs to rank in a new run: OPERF, WSIB or all (default, as for the command
   line and the batch; `--lp OPERF` there for OPERF only). A broad mandate can fill the merged top
-  10 with OPERF, whose allocation pressure is higher.
+  10 with one LP: in Q2 2026, with no criterion, 7 of the top 10 are WSIB positions (all 10 were
+  OPERF while the score used the allocation, see Scoring several LPs).
+- When both LPs are ranked, a line says that the WSIB age of a fund OPERF does not hold counts
+  from WSIB's first investment year, which can be a year after the vintage.
 - Decisions and notes are saved by run, LP and fund: the same fund at two LPs is two positions.
   Runs saved before WSIB was ranked are OPERF runs.
 - "Other holders": the other LP holding the same fund, with its NAV. Information only: the score,
@@ -384,10 +387,20 @@ Same investment date and commitment before and after:
   evergreen fund has no successor signal).
 
 ### Scoring several LPs (score_lps in src/tools.py, `python -m scripts.score`)
-- Same formula for each LP, with its own allocation and its own successor funds: a fund both LPs
-  hold can have a successor in one portfolio only (5 of the 60 shared candidates in Q2 2026).
-- Q2 2026: 209 OPERF and 223 WSIB candidates. WSIB is just under its 2026 target (26.9% vs
-  27.0%), so it has no allocation pressure: its best score is 0.50, and 28 OPERF funds are above.
+- Same formula for each LP, with its own successor funds: score = 0.5 x age signal + 0.5 x no
+  successor. A fund both LPs hold can have a successor in one portfolio only (5 of the 60 shared
+  candidates in Q2 2026).
+- The allocation is not in the score (removed on 2026-12-16, audit finding 3). It multiplied the
+  score by 0.5 to 1 with the LP's private equity allocation above target. It is the same for every
+  fund of an LP at one date, so the evaluation on past sales, which ranks funds within one date,
+  could not test it; yet it decided the merged ranking (WSIB, at its target, was capped at 0.50).
+  Each LP's allocation and target stay as context: on its line in the app and the export, and in
+  the agent's input.
+- Removing it changed no order within one LP at any of the 22 report dates. score_eval gives the
+  same ranks, percentiles and p-value; only 7 printed scores changed (at the other dates OPERF was
+  at or above the top of its range, a multiplier of 1).
+- Q2 2026: 209 OPERF and 223 WSIB candidates; 28 positions have the top score of 1.0 (16 WSIB,
+  12 OPERF), ordered by NAV, larger first.
 - Known limitation: a co-investment vehicle has no successor by construction, because the next
   main fund is not one. Example: Silver Lake III SL SPV-2 shows "no successor" although WSIB
   also holds Silver Lake VI and VII.
@@ -453,6 +466,15 @@ not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.ans
   check searched for such statements by keyword; not every sentence was read.
 - agent_v6 was written from the errors of agent_v5 on the same 18 mandates, with one run per
   batch: the results on new mandates can be worse.
+- Batch after the allocation was removed from the score (2026-12-16; the 18 mandates of
+  data/eval/mandates.jsonl, Sonnet, both LPs, agent_v6, mandate_v7; data/runs_batch_nopressure.db;
+  eval/results/answer_check_batch_2026-12-16.md and cost_latency.md): 17 answers, 629 figures,
+  112 citations. The one flag is wrong: a passage on Evergreen Park (WSIB) cites page 3 of the
+  OPERF report for OPERF's Fisher Lynch co-investment funds, which are on that page. The 3
+  sentences to read deny an LP decision, as agent_v6 asks. No answer gives the allocation as a
+  reason for a score, although agent_v6 still says the score uses it; one calls it context. WSIB
+  holds 18 of the 49 top-3 positions. $1.08, $0.060 per run. Compared with the batch of
+  answer_check_agent_v6.md, the mandate prompt also changed (mandate_v7).
 - Held-out test (5 new mandates, Sonnet, both LPs; data/eval/README.md): only 2 of the 5 reached the
   ranking, so it says little about the notes. In those 2 answers, no certain error in 91 figures
   and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the
@@ -493,6 +515,14 @@ eval/results/mandate_eval_*_mandate_v7_*.md:
   refused. A new filter can reach the limit again: try one call before an evaluation.
 
 Ranking:
+- The score has no allocation term: no evaluation can test one (it is constant for an LP at a
+  date). A buyer who expects an LP above its target to sell more must read the LP lines.
+- The score saturates. The age signal is 1 from 12 years and the no-successor signal is 0 or 1,
+  so every fund of 12 years or more without a successor scores 1.0: 28 positions in Q2 2026 (16
+  WSIB, 12 OPERF), which the score cannot tell apart.
+- Equal scores are ordered by NAV, largest first. NAV is a tie-break, not a tested sale signal:
+  among tied funds, the order says nothing about which is likelier to sell. The app and the
+  export say so when the funds shown include equal scores.
 - OPERF restated the vintage of 78 funds between reports, often by one year. In a run dated in the
   past, the score uses the vintage of that report, but the table and the mandate filter use the
   latest one.

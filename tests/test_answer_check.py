@@ -18,7 +18,7 @@ def _fund(lp: str, name: str, vintage: int, nav: float, page: int, source: str =
             "vintage": vintage, "nav_musd": nav, "tvpi_computed": 2.09, "score": 0.656,
             "commitment_musd": 250.0, "contributed_musd": 257.3, "distributed_musd": 281.7,
             "age_signal": 0.86, "non_reup_signal": 1.0, "source_file": source,
-            "source_page": page, "reasons": ["PE allocation 23.1% vs 20.0% target"]}
+            "source_page": page, "reasons": ["11 years old"]}
 
 
 def _run(answer: str) -> AgentRun:

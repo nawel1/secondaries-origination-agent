@@ -46,13 +46,13 @@ Sold but not candidates at P (not counted):
 
 | Fund | Score | Score rank | Score pct | Oldest-first rank | Oldest-first pct |
 |---|---|---|---|---|---|
-| EnCap Energy Capital Fund XI | 0.76 | 22 | 10% | 81 | 37% |
-| Apax IX | 0.76 | 23 | 10% | 82 | 38% |
-| GI Partners Fund V | 0.70 | 26 | 12% | 94 | 43% |
-| Green Equity Investors VII | 0.70 | 30 | 13% | 101 | 47% |
-| Green Equity Investors VI | 0.49 | 47 | 21% | 25 | 11% |
-| GI Partners Fund IV | 0.49 | 52 | 24% | 46 | 21% |
-| Encap Energy Capital Fund X | 0.35 | 101 | 47% | 72 | 33% |
+| EnCap Energy Capital Fund XI | 0.79 | 22 | 10% | 81 | 37% |
+| Apax IX | 0.79 | 23 | 10% | 82 | 38% |
+| GI Partners Fund V | 0.71 | 26 | 12% | 94 | 43% |
+| Green Equity Investors VII | 0.71 | 30 | 13% | 101 | 47% |
+| Green Equity Investors VI | 0.50 | 47 | 21% | 25 | 11% |
+| GI Partners Fund IV | 0.50 | 52 | 24% | 46 | 21% |
+| Encap Energy Capital Fund X | 0.36 | 101 | 47% | 72 | 33% |
 
 ## Summary
 

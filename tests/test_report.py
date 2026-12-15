@@ -10,6 +10,7 @@ from src.report import (
     DECISION_LABELS,
     SOURCE_LABEL_RE,
     SUPPORTED,
+    WSIB_AGE_NOTE,
     candidate_total,
     changed_validations,
     corrected_caption,
@@ -31,6 +32,7 @@ from src.report import (
     source_link,
     split_reasons,
     strategy_label,
+    tie_note,
 )
 from src.runs import DECISIONS, init_runs_db, load_run, save_run
 from src.schemas import Mandate
@@ -61,7 +63,6 @@ def _score(fund_key: str, nav: float, score: float) -> dict:
         "nav_musd": nav,
         "age_signal": 1.0,
         "non_reup_signal": 1.0,
-        "allocation_pressure": 0.4,
         "score": score,
         "reasons": ["12 years old", "no successor fund of the series in the portfolio"],
     }
@@ -252,7 +253,6 @@ def test_export_markdown_without_shortlisted_funds():
 
 # App table
 
-ALLOCATION = "PE allocation 23.1% vs 20.0% target"
 NO_SUCCESSOR = "no successor fund of the series in the portfolio"
 
 
@@ -262,17 +262,17 @@ def _reasons(*per_fund: list[str]) -> list[dict]:
 
 def test_split_reasons_moves_only_reasons_shared_by_every_fund():
     shared, own = split_reasons(_reasons(
-        ["12 years old", NO_SUCCESSOR, ALLOCATION],
-        ["11 years old", ALLOCATION],
-        ["12 years old", NO_SUCCESSOR, ALLOCATION],
+        ["12 years old", NO_SUCCESSOR],
+        ["11 years old"],
+        ["12 years old", NO_SUCCESSOR],
     ))
-    assert shared == []  # the allocation belongs to the LP: see lp_lines
+    assert shared == []
     assert own == [["12 years old", NO_SUCCESSOR], ["11 years old"], ["12 years old", NO_SUCCESSOR]]
 
 
 def test_split_reasons_several_shared_keep_their_order():
     shared, own = split_reasons(_reasons(
-        ["12 years old", NO_SUCCESSOR, ALLOCATION], ["11 years old", NO_SUCCESSOR, ALLOCATION]))
+        ["12 years old", NO_SUCCESSOR], ["11 years old", NO_SUCCESSOR]))
     assert shared == [NO_SUCCESSOR]
     assert own == [["12 years old"], ["11 years old"]]
 
@@ -421,7 +421,7 @@ def test_other_holders_in_table_and_export(make_run):
 
 def _lp_fund(lp: str, key: str, score: float, **extra) -> dict:
     return {**_score(key, 50.0, score), **_position(key, 50.0, corrected_fields=[]), "lp": lp,
-            "reasons": ["15 years old", NO_SUCCESSOR, f"PE allocation of {lp}"], **extra}
+            "reasons": ["15 years old", NO_SUCCESSOR], **extra}
 
 
 OPERF_LP = {"lp": "OPERF", "report_date": "2026-06-30", "candidates": 18,
@@ -464,20 +464,25 @@ def test_fund_at_two_lps_is_two_positions_with_their_own_holder_and_decision():
 
 
 def test_lp_lines():
-    operf, wsib, untested = lp_lines(_two_lp_run())
+    operf, wsib, untested, ages = lp_lines(_two_lp_run())
     assert operf == ("OPERF: report 2026-06-30 · 18 candidates · private equity 23.1% vs 20.0% "
                      "target")
     assert wsib == ("WSIB: report 2026-06-30 · 25 candidates · private equity 26.9% vs 27.0% "
                     "(target for 2026; falls to 23.0% by 2029)")
     assert "could not be tested" in untested
+    assert ages == WSIB_AGE_NOTE  # both LPs in one ranking
+    # The note is only for a ranking of both LPs.
     assert lp_lines(_two_lp_run(OPERF_LP, {"lp": "WSIB", "report_date": None}))[1:] == [
         "WSIB: no report on or before 2026-06-30, not ranked"]
+    assert WSIB_AGE_NOTE not in lp_lines(_two_lp_run(WSIB_LP))
+    assert WSIB_AGE_NOTE not in lp_lines(_two_lp_run(OPERF_LP))
+    assert WSIB_AGE_NOTE in export_markdown(_two_lp_run(), {})
     assert lp_lines(_run([])) == []
 
 
 def test_allocation_is_on_the_lp_line_not_in_the_score_reasons():
     fund = {**_score("fund c", 20.0, 0.9), **_position("fund c", 20.0, corrected_fields=[]),
-            "reasons": ["12 years old", ALLOCATION]}
+            "reasons": ["12 years old"]}
     run = _run([_ranking_step(fund)])
     assert lp_lines(run) == [
         "OPERF: report 2026-06-30 · 3 candidates · private equity 23.1% vs 20.0% target"]
@@ -661,3 +666,15 @@ def test_caption_mentions_sales_only_when_a_row_shows_one():
     run = _two_lp_run()
     line = holders_line(ranked_table(run), _operf() + _wsib(), RUN_DATE)
     assert "sold" not in line
+
+
+def test_tie_note_only_when_two_rows_shown_have_the_same_score():
+    rows = ranked_table(SCORED_RUN)  # fund b and fund a: 0.7, ordered by NAV (80, then 50)
+    assert [(r["fund_key"], r["score"], r["nav_musd"]) for r in rows[1:]] == [
+        ("fund b", 0.7, 80.0), ("fund a", 0.7, 50.0)]
+    assert tie_note(rows) == "Equal scores are ordered by NAV, largest first."
+    assert tie_note(rows[:2]) == ""
+    both = {("OPERF", k): {"decision": "shortlist", "note": ""} for k in ("fund a", "fund b")}
+    assert "Equal scores are ordered by NAV, largest first." in export_markdown(SCORED_RUN, both)
+    one = {("OPERF", "fund a"): {"decision": "shortlist", "note": ""}}
+    assert "Equal scores" not in export_markdown(SCORED_RUN, one)

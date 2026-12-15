@@ -5,7 +5,6 @@ import pytest
 from src.schemas import FundProfile
 from src.scoring import (
     age_signal,
-    allocation_pressure,
     is_candidate,
     latest_allocation,
     non_reup_signal,
@@ -53,14 +52,6 @@ def test_age_signal_bounds(age, expected):
     assert age_signal(age) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize(
-    ("actual", "expected"), [(18.0, 0.0), (20.0, 0.0), (23.75, 0.5), (27.5, 1.0), (30.0, 1.0)]
-)
-def test_allocation_pressure_bounds(actual, expected):
-    row = {"actual_pct": actual, "target_pct": 20.0, "range_high_pct": 27.5}
-    assert allocation_pressure(row) == pytest.approx(expected)
-
-
 def test_non_reup_signal_cases():
     assert non_reup_signal(10, is_evergreen=True, later_fund=False) == 0.0
     assert non_reup_signal(4, is_evergreen=False, later_fund=False) == 0.0
@@ -84,7 +75,7 @@ def test_no_allocation_row_raises():
 def test_later_fund_in_series_turns_non_reup_off_even_if_sold():
     profiles = {"gpe ix": _profile("gpe ix", "GPE"), "gpe x": _profile("gpe x", "GPE")}
     positions = [_pos("gpe ix", 2016), _pos("gpe x", 2022, sold=True)]
-    [s] = score_funds(AS_OF, positions, profiles, ALLOCATION)
+    [s] = score_funds(AS_OF, positions, profiles)
     assert s.fund_key == "gpe ix"
     assert s.non_reup_signal == 0.0
 
@@ -95,14 +86,14 @@ def test_later_co_investment_in_series_is_not_a_successor():
         "aep iv co-invest": _profile("aep iv co-invest", "AEP", vehicle_type="co_investment"),
     }
     positions = [_pos("aep iv", 2016), _pos("aep iv co-invest", 2018)]
-    scores = {s.fund_key: s for s in score_funds(AS_OF, positions, profiles, ALLOCATION)}
+    scores = {s.fund_key: s for s in score_funds(AS_OF, positions, profiles)}
     assert scores["aep iv"].non_reup_signal == 1.0
 
 
 def test_candidates_exclude_small_nav_and_sold():
     profiles = {k: _profile(k, k) for k in ["a", "b", "c"]}
     positions = [_pos("a", 2015), _pos("b", 2015, nav=0.9), _pos("c", 2015, sold=True)]
-    assert [s.fund_key for s in score_funds(AS_OF, positions, profiles, ALLOCATION)] == ["a"]
+    assert [s.fund_key for s in score_funds(AS_OF, positions, profiles)] == ["a"]
 
 
 def test_scores_sorted_descending_with_combination():
@@ -113,24 +104,20 @@ def test_scores_sorted_descending_with_combination():
         "evergreen": _profile("evergreen", "Evergreen", is_evergreen=True),
     }
     positions = [_pos("young", 2023), _pos("old", 2012), _pos("evergreen", 2012), _pos("mid", 2018)]
-    scores = score_funds(AS_OF, positions, profiles, ALLOCATION)
+    scores = score_funds(AS_OF, positions, profiles)
 
     assert [s.fund_key for s in scores] == ["old", "mid", "evergreen", "young"]
-    # old: (0.5 * 1 + 0.5 * 1) * (0.5 + 0.5 * 0.5)
-    assert scores[0].score == pytest.approx(0.75)
-    assert scores[0].allocation_pressure == pytest.approx(0.5)
+    # old: 0.5 * age 1 + 0.5 * no successor 1; mid: 0.5 * 3 / 7 + 0.5 * 1
+    assert scores[0].score == pytest.approx(1.0)
+    assert scores[1].score == pytest.approx(0.5 * 3 / 7 + 0.5)
     assert scores[-1].score == 0.0
 
 
 def test_reasons_present():
     profiles = {"old": _profile("old", "Old"), "ever": _profile("ever", "Ever", is_evergreen=True)}
-    scores = score_funds(AS_OF, [_pos("old", 2012), _pos("ever", 2012)], profiles, ALLOCATION)
+    scores = score_funds(AS_OF, [_pos("old", 2012), _pos("ever", 2012)], profiles)
     by_key = {s.fund_key: s.reasons for s in scores}
-    assert by_key["old"] == [
-        "14 years old",
-        "no successor fund of the series in the portfolio",
-        "PE allocation 23.8% vs 20.0% target",
-    ]
+    assert by_key["old"] == ["14 years old", "no successor fund of the series in the portfolio"]
     assert "evergreen fund" in by_key["ever"]
 
 
@@ -145,5 +132,13 @@ def test_fund_without_vintage_is_a_successor_but_never_ranked():
     positions = [_pos("fund iv", 2012), _pos("fund v", None, nav=0.0), _pos("undated", None)]
     profiles = {k: _profile(k, "Fund") for k in ("fund iv", "fund v")}
     profiles["undated"] = _profile("undated", "Other")
-    [score] = score_funds(AS_OF, positions, profiles, ALLOCATION)
+    [score] = score_funds(AS_OF, positions, profiles)
     assert (score.fund_key, score.non_reup_signal) == ("fund iv", 0.0)
+
+
+def test_score_uses_only_the_fund_signals():
+    """The allocation is the same for every fund of an LP at a date: it is never in the score."""
+    [s] = score_funds(AS_OF, [_pos("old", 2012)], {"old": _profile("old", "Old")})
+    assert "allocation_pressure" not in s.model_dump()
+    assert s.score == pytest.approx(0.5 * s.age_signal + 0.5 * s.non_reup_signal)
+    assert not any("allocation" in reason for reason in s.reasons)

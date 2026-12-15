@@ -378,16 +378,27 @@ def two_lps(conn, tmp_path):
     ro.close()
 
 
-def test_each_lp_is_scored_with_its_own_allocation_and_successors(two_lps):
+def test_each_lp_is_scored_with_its_own_successors_and_no_allocation(two_lps):
     scores = {(lp, s.fund_key): s for lp, s in score_lps(two_lps, Q2)}
     operf, wsib = scores[("OPERF", SHARED)], scores[("WSIB", SHARED)]
     assert (operf.non_reup_signal, wsib.non_reup_signal) == (0.0, 1.0)
     assert (operf.vintage, wsib.vintage) == (2016, 2016)  # OPERF's vintage, not 2010
     assert (operf.nav_musd, wsib.nav_musd) == (300.0, 70.0)
-    assert operf.allocation_pressure > 0 and wsib.allocation_pressure == 0.0
-    assert "PE allocation 26.9% vs 27.0% target" in wsib.reasons
+    assert not any("allocation" in r for s in scores.values() for r in s.reasons)
     alone = scores[("WSIB", "wsib: old alone fund")]
-    assert (alone.vintage, alone.score) == (2010, 0.5)  # both signals full, no pressure
+    assert (alone.vintage, alone.score) == (2010, 1.0)  # both signals full
+    # The allocation stays as context for each LP, given to the agent with the ranking.
+    context = {lp["lp"]: lp for lp in score_positions(two_lps, Mandate())["lps"]}
+    assert (context["OPERF"]["pe_allocation_pct"], context["WSIB"]["pe_allocation_pct"]) == (
+        23.1, 26.9)
+
+
+def test_merged_ranking_compares_the_fund_signals_only(two_lps):
+    """OPERF is above its target and WSIB is not: that no longer moves either LP up or down."""
+    merged = score_lps(two_lps, Q2)
+    assert [s.score for _, s in merged] == sorted((s.score for _, s in merged), reverse=True)
+    for _, s in merged:
+        assert s.score == pytest.approx(0.5 * s.age_signal + 0.5 * s.non_reup_signal)
 
 
 def test_other_lps_never_change_the_operf_ranking(conn, two_lps):

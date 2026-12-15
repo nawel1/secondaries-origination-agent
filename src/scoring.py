@@ -47,17 +47,11 @@ def non_reup_signal(age: int, is_evergreen: bool, later_fund: bool) -> float:
 
 
 def latest_allocation(allocation: list[dict], as_of: date) -> dict:
-    """Latest allocation row with as_of <= the scoring date."""
+    """Latest allocation row with as_of <= the date: context for the LP, not part of the score."""
     rows = [r for r in allocation if r["as_of"] <= as_of]
     if not rows:
         raise ValueError(f"no allocation row on or before {as_of}")
     return max(rows, key=lambda r: r["as_of"])
-
-
-def allocation_pressure(row: dict) -> float:
-    """0 at or below target, 1 at or above the top of the range."""
-    span = row["range_high_pct"] - row["target_pct"]
-    return _clip((row["actual_pct"] - row["target_pct"]) / span)
 
 
 # Combination
@@ -72,16 +66,14 @@ def score_funds(
     as_of: date,
     positions: list[dict],
     profiles: dict[str, FundProfile],
-    allocation: list[dict],
 ) -> list[FundScore]:
     """Score the candidate funds of the report at as_of, best first.
 
+    Only the fund signals that the evaluation on past sales can test (age, no successor). The
+    LP's allocation is the same for all its funds at a date, so that evaluation cannot test it:
+    it is shown as context, never used in the score.
     positions: rows of one LP's report with fund_key, fund_name, vintage, nav_musd, sold_secondary.
     """
-    alloc = latest_allocation(allocation, as_of)
-    pressure = allocation_pressure(alloc)
-    alloc_reason = f"PE allocation {alloc['actual_pct']:.1f}% vs {alloc['target_pct']:.1f}% target"
-
     scores = []
     for p in positions:
         if not is_candidate(p) or p["vintage"] is None:
@@ -98,7 +90,6 @@ def score_funds(
             reasons.append("evergreen fund")
         elif signals["non_reup"]:
             reasons.append("no successor fund of the series in the portfolio")
-        reasons.append(alloc_reason)
         scores.append(
             FundScore(
                 fund_key=p["fund_key"],
@@ -107,8 +98,7 @@ def score_funds(
                 nav_musd=p["nav_musd"],
                 age_signal=signals["age"],
                 non_reup_signal=signals["non_reup"],
-                allocation_pressure=pressure,
-                score=fund_score(signals) * (0.5 + 0.5 * pressure),
+                score=fund_score(signals),
                 reasons=reasons,
             )
         )
