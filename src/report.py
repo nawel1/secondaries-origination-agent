@@ -381,7 +381,7 @@ def shortlist_rows(rows: list[dict], validations: dict[tuple[str, str], dict],
             **({"Other holders": _holders(r, holdings)} if show_holders else {}),
             "TVPI": r["tvpi_computed"],
             "Score": r["score"],
-            "Why": "; ".join(map(short_reason, reasons)),
+            "Score reasons": "; ".join(map(short_reason, reasons)),
             "Source": source_link(r),
             "Decision": DECISION_LABELS[saved["decision"]],
             "Note": saved["note"],
@@ -420,7 +420,7 @@ def _cell(text: object) -> str:
 
 
 RANKING_COLUMNS = ["#", "Fund", "LP", "Manager", "Region", "Strategy", "Vintage", "NAV ($M)",
-                   "TVPI", "Score", "Reasons", "Source"]
+                   "TVPI", "Score", "Score reasons", "Source"]
 
 
 def _ranking_cells(r: dict) -> list:

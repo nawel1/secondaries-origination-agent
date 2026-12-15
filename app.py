@@ -180,10 +180,12 @@ if run_id:
                     width=50, format="%.2fx", help="Computed: (distributed + NAV) / contributed"),
                 "Score": st.column_config.NumberColumn(
                     width=52, format="%.2f", help="Likelihood of a sale, 0 to 1. Not a valuation."),
-                "Why": st.column_config.TextColumn(
-                    width=132, help="No successor: no later fund of this series is in the LP's "
-                    "portfolio. It may have stopped investing with this manager, which can make "
-                    "a sale more likely."),
+                "Score reasons": st.column_config.TextColumn(
+                    width=132, help="Reasons behind the score for this position: fund age, no "
+                    "later fund of the series. Reasons shared by all positions are on the "
+                    "context line above. No successor: the LP holds no later fund of the series. "
+                    "It may have stopped investing with this manager, which can make a sale more "
+                    "likely; the reports don't say why."),
                 "Source": st.column_config.LinkColumn(
                     width=68, display_text=SOURCE_LABEL_RE,
                     help="Report and page of this LP's position (OPERF or WSIB PDF); click to "

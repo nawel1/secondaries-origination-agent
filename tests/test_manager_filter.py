@@ -10,7 +10,7 @@ MANAGERS = {
     "BRG (formerly Novalpina Capital)", "Capital International", "Carlyle Group",
     "Clayton, Dubilier & Rice", "General Atlantic", "General Catalyst", "Green Mountain Partners",
     "KKR", "Leonard Green & Partners", "Oak Hill Advisors", "Oak Hill Capital",
-    "Oak Investment Partners", "Providence Equity Partners", "Rhône Capital",
+    "Oak Investment Partners", "Providence Equity Partners", "PSG", "Rhône Capital",
     "Southern Cross Group", "TPG", "Union Square Ventures", "Unknown", "Warburg Pincus",
 }
 OAK = ["Oak Hill Advisors", "Oak Hill Capital", "Oak Investment Partners"]
@@ -38,6 +38,11 @@ ALIASES = read_aliases()
     ("BPEA EQT", ["Baring Private Equity Asia"]),
     ("EQT Private Capital Asia", ["Baring Private Equity Asia"]),
     ("Baring Asia", ["Baring Private Equity Asia"]),
+    # PSG, a former Providence business, is a manager of its own
+    ("PSG", ["PSG"]),
+    ("Providence Strategic Growth", ["PSG"]),
+    ("Providence", ["Providence Equity Partners"]),
+    ("Providence Equity", ["Providence Equity Partners"]),
     # Other firms, or an ambiguous name, whatever the leading words say
     ("Olympus Capital", []),
     ("Boston Capital", []),
@@ -59,7 +64,6 @@ ALIASES = read_aliases()
     ("EQT", []),  # the whole group, not only its former Baring Asia business
     ("Southern Capital", []),  # not Southern Cross Group
     ("TPG Growth", []),
-    ("Providence Strategic Growth", []),
     ("Capital Partners", []),
     ("Unknown", []),
     ("", []),

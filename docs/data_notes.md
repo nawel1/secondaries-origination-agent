@@ -366,13 +366,18 @@ Same investment date and commitment before and after:
   funds are set to asia in fund_profiles_corrections.csv. A prompt version that defines
   Oceania should say asia.
 
-- Manual corrections (9 funds), made after the blind labels, from the raw answers; the
+- Manual corrections (14 funds), made after the blind labels, from the raw answers; the
   evaluation uses the raw output:
   - Renamed programs, which would give a false "no successor": Warburg Pincus Global Growth, 14
     and 15 follow Private Equity XII; China-Southeast Asia II follows China; FountainVest Capital
     Partners III and IV follow China Growth Capital I and II.
   - BGH Capital Fund I and II: region asia (policy above).
   - Evergreen Park Investment Fund ($7.0B, the largest WSIB-only position): see below.
+  - PSG V and VI, PSG Europe II and III, and Providence Strategic Growth Europe (PSG Europe I):
+    manager PSG, not Providence Equity Partners. PSG (Providence Strategic Growth) is a separate
+    firm, so the "PSG" filter found nothing and "Providence" also returned PSG funds.
+    "Providence Strategic Growth" is an alias of PSG in config/manager_aliases.csv. Series and
+    scores are unchanged (checked on all 432 Q2 2026 positions).
 - Evergreen Park is an open-ended vehicle managed by Fisher Lynch Capital, with WSIB as its only
   LP. It buys mid-market buyout and growth funds, mainly on the secondary market: WSIB is itself a
   secondary buyer. Set to secondaries, buyout, evergreen. Its score is 0 (5 years old, and an
@@ -452,6 +457,10 @@ not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.ans
   ranking, so it says little about the notes. In those 2 answers, no certain error in 91 figures
   and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the
   2026 target does not change, the later ones are lower).
+- The notes can still group funds ("20 or more years old") instead of giving each fund's figure.
+  answer_check lists such statements to read; it cannot judge them.
+- The notes can say an LP "holds" a fund that OPERF marked sold. The manager history gives
+  first_sold_as_of; the table and the export show the sale ("OPERF sold").
 
 Mandates (mandate_v7, the last version before the held-out set),
 eval/results/mandate_eval_*_mandate_v7_*.md:

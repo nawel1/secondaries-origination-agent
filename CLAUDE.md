@@ -16,14 +16,20 @@ One extraction function per source, both returning Position records: Claude for 
 (src/extract.py), a parser for WSIB (src/wsib.py). The checks run on those records.
 OPERF rows go to the positions table; WSIB rows to other_lp_positions, then added up by fund
 in other_lp_funds (src/other_lp.py). score_lps (src/tools.py) scores each LP with its own
-allocation and successors; a run ranks the chosen LPs (default: both, in the app, the command
-line and the batch; `--lp OPERF` for OPERF only). A position is an LP and
-a fund: decisions in runs.db are keyed by run, LP and fund.
+allocation and successors. A run ranks both LPs by default, in the app, the command line
+(scripts/run_agent.py) and the batch (eval/run_mandate_batch.py); `--lp OPERF` for OPERF only.
+A position is an LP and a fund: decisions in runs.db are keyed by run, LP and fund.
 fund_matches links each WSIB fund to its OPERF fund (src/matching.py): manual corrections,
 then identical names in code, then Claude among the candidates the code proposes.
-The code parses the mandate, ranks every candidate (score_positions) and passes the
-ranking to the model, whose only tool is get_manager_history. Runs and decisions are
-stored in data/runs.db.
+The model parses the mandate (mandate_v7). Code then matches the names it copied: managers
+(src/manager_filter.py, with config/manager_aliases.csv for other names of a firm) and fund
+names (src/fund_filter.py); an unknown or ambiguous name is reported, never guessed, and a
+mandate whose names all fail stops instead of searching everything. Managers and funds add up;
+the other criteria then apply. Code ranks every candidate (score_positions) and passes the
+ranking to the model (agent_v6), whose only tool is get_manager_history. Runs, decisions and the
+two prompt versions of each run are stored in data/runs.db.
+eval/answer_check.py checks the analyst notes of saved runs: every figure, date and cited page
+must be in the data given to the model; comparisons and group statements are listed to read.
 Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
 classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v7, agent_v6.
 
@@ -38,15 +44,17 @@ classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v7, agent_v
 - Every extracted value keeps its source file and page. The allocation has a source URL
   in config/allocation.csv instead. Amounts in millions of USD (_musd).
 - Raw data is never rewritten. Manual fixes go in data/eval/fund_profiles_corrections.csv
-  and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv, other names of a manager in
-  config/manager_aliases.csv. The agent's
-  tools open portfolio.db read-only.
+  and data/eval/fund_matches_corrections.csv, renames in config/fund_aliases.csv, other names
+  of a manager in config/manager_aliases.csv. The agent's tools open portfolio.db read-only.
 - Adding an OPERF quarter: put the PDF in data/raw/operf/, add its OPERF and WSIB rows to
-  config/allocation.csv (target in force at that date), then build_db, classify_funds, build_db. Adding a WSIB report: put the
-  PDF in data/raw/wsib/, add it to WSIB_PATHS in scripts/build_db.py, then build_db. In both
-  cases, if build_db warns about funds to match: match_funds, build_db. If it then warns about
-  funds to classify: classify_other_lp, build_db.
+  config/allocation.csv (target in force at that date), then build_db, classify_funds,
+  build_db. Adding a WSIB report: put the PDF in data/raw/wsib/, add it to WSIB_PATHS in
+  scripts/build_db.py, then build_db. In both cases, if build_db warns about funds to match:
+  match_funds, build_db. If it then warns about funds to classify: classify_other_lp, build_db.
 - A prompt that has been used is never edited: create a new version in prompts/.
+- After any change to a schema sent to the API (e.g. a new Mandate field), make one real API
+  call before an evaluation or a run: the API can refuse a schema ("Schema is too complex").
+  Every Mandate field is required in the schema sent, for that reason.
 - IRR is never used in the score. Use the computed TVPI, never the printed one.
 - The API key comes only from ANTHROPIC_API_KEY. No API calls in tests.
 - Never commit *.db, .env or lessons.md.

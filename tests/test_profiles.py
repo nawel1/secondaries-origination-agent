@@ -1,3 +1,5 @@
+import csv
+
 import pytest
 from pydantic import ValidationError
 
@@ -79,3 +81,12 @@ def test_corrected_fields_lists_only_changed_values():
     )
     assert corrected_fields(original, corrected) == ["manager"]
     assert corrected_fields(original, original) == []
+
+
+def test_psg_funds_are_corrected_to_their_own_manager():
+    """WSIB's PSG funds were classified under Providence Equity Partners."""
+    with open("data/eval/fund_profiles_corrections.csv", encoding="utf-8", newline="") as f:
+        psg = {r["fund_key"] for r in csv.DictReader(f)
+               if r["field"] == "manager" and r["value"] == "PSG"}
+    assert psg == {"wsib: providence strategic growth europe", "wsib: psg europe ii",
+                   "wsib: psg europe iii", "wsib: psg v", "wsib: psg vi"}

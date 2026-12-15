@@ -230,7 +230,7 @@ def test_export_markdown_with_shortlisted_funds():
 def test_ranking_markdown_lists_every_ranked_fund():
     lines = ranking_markdown(SCORED_RUN).splitlines()
     assert lines[0] == (
-        "| # | Fund | LP | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score | Reasons "
+        "| # | Fund | LP | Manager | Region | Strategy | Vintage | NAV ($M) | TVPI | Score | Score reasons "
         "| Source |"
     )
     assert lines[2].startswith("| 1 | Fund C | OPERF | Manager fund c | North America |  | 2014 | 20.0 | 1.50x | 0.90 | 12 years old;")
@@ -298,10 +298,10 @@ def test_shortlist_rows_new_run():
     assert first == {
         "#": 1, "Fund": "¹ Fund C · Manager fund c", "LP": "OPERF",
         "Region": "N. America", "Strategy": "", "Vint.": 2014, "NAV $M": 20.0, "TVPI": 1.5,
-        "Score": 0.9, "Why": "12 yrs", "Source": "app/static/operf/operf_pe_2026Q2.pdf?26Q2%20p.2#page=2",
+        "Score": 0.9, "Score reasons": "12 yrs", "Source": "app/static/operf/operf_pe_2026Q2.pdf?26Q2%20p.2#page=2",
         "Decision": "undecided", "Note": "",
     }
-    assert (second["Fund"], second["Why"]) == ("Fund B · Manager fund b", "9 yrs")
+    assert (second["Fund"], second["Score reasons"]) == ("Fund B · Manager fund b", "9 yrs")
     assert (second["Decision"], second["Note"]) == ("keep", "call GP")
 
 
@@ -450,7 +450,7 @@ def test_fund_at_two_lps_is_two_positions_with_their_own_holder_and_decision():
     assert (operf["Other holders"], wsib["Other holders"]) == ("WSIB 70.0*", "OPERF 300.0*")
     assert other["Other holders"] == ""
     assert (operf["Decision"], wsib["Decision"], wsib["Note"]) == ("undecided", "keep", "WSIB only")
-    assert (wsib["Why"], other["Why"]) == ("15 yrs; no successor", "13 yrs; evergreen")
+    assert (wsib["Score reasons"], other["Score reasons"]) == ("15 yrs; no successor", "13 yrs; evergreen")
     line = holders_line(ranked_table(run), holdings, RUN_DATE)
     assert line.startswith("Other holders: 2 of these 3 positions are also held by "
                            "OPERF (report 2026-06-30) or WSIB (report 2026-06-30).")
@@ -479,7 +479,7 @@ def test_lp_lines_of_a_run_saved_before_wsib():
             "reasons": ["12 years old", ALLOCATION]}
     run = _run([_ranking_step(fund)])
     assert lp_lines(run) == ["OPERF: report 2026-06-30 · private equity 23.1% vs 20.0% target"]
-    assert shortlist_rows(ranked_table(run), {})[0]["Why"] == "12 yrs"
+    assert shortlist_rows(ranked_table(run), {})[0]["Score reasons"] == "12 yrs"
 
 
 @pytest.mark.parametrize(("reason", "short"), [
