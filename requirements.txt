@@ -3,5 +3,3 @@ pdfplumber==0.11.9
 pydantic==2.12.5
 python-dotenv==1.0.1
 streamlit==1.68.0
-pytest==9.2.0
-ruff==0.17.6

@@ -1,6 +1,7 @@
 """Agent run log: a separate writable database (never portfolio.db)."""
 
 import json
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,6 +54,14 @@ CREATE TABLE IF NOT EXISTS validations (
     PRIMARY KEY (run_id, lp, fund_key)
 );
 """
+
+
+DEFAULT_RUNS_DB = Path("data/runs.db")
+
+
+def runs_db_path() -> Path:
+    """The runs database: RUNS_DB if set (a mounted volume in Docker), else data/runs.db."""
+    return Path(os.environ.get("RUNS_DB") or DEFAULT_RUNS_DB)
 
 
 def init_runs_db(path: str | Path) -> sqlite3.Connection:

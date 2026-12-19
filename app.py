@@ -36,12 +36,13 @@ from src.runs import (
     init_runs_db,
     load_run,
     past_runs,
+    runs_db_path,
     save_run,
     save_validation,
 )
 
 DB_PATH = Path("data/portfolio.db")
-RUNS_DB_PATH = Path("data/runs.db")
+RUNS_DB_PATH = runs_db_path()
 EXAMPLE_RUNS_PATH = Path("data/example_runs.db")  # read only, listed after the saved runs
 
 st.set_page_config(page_title="Secondaries origination agent", layout="wide")

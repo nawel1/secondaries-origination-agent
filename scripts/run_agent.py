@@ -13,11 +13,11 @@ from src.agent import run_agent
 from src.db import connect_readonly
 from src.extract import DEFAULT_MODEL, make_client
 from src.report import criteria, lp_lines, name_details, ranking_markdown
-from src.runs import init_runs_db, save_run
+from src.runs import init_runs_db, runs_db_path, save_run
 from src.tools import ALL_LPS
 
 DB_PATH = Path("data/portfolio.db")
-RUNS_DB_PATH = Path("data/runs.db")
+RUNS_DB_PATH = runs_db_path()
 
 
 def main() -> None:

@@ -1,5 +1,6 @@
 import sqlite3
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,7 @@ from src.runs import (
     list_runs,
     load_run,
     past_runs,
+    runs_db_path,
     save_run,
     save_validation,
 )
@@ -131,3 +133,12 @@ def test_examples_are_listed_after_the_saved_runs(tmp_path):
 
 def test_no_examples_file_lists_nothing(tmp_path):
     assert past_runs(init_runs_db(tmp_path / "runs.db"), tmp_path / "missing.db") == ([], None)
+
+
+def test_runs_db_path_follows_runs_db(monkeypatch, tmp_path):
+    monkeypatch.delenv("RUNS_DB", raising=False)
+    assert runs_db_path() == Path("data/runs.db")
+    monkeypatch.setenv("RUNS_DB", str(tmp_path / "volume" / "runs.db"))
+    assert runs_db_path() == tmp_path / "volume" / "runs.db"
+    init_runs_db(runs_db_path()).close()  # the folder of a fresh volume is created
+    assert runs_db_path().exists()

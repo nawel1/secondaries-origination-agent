@@ -8,6 +8,9 @@ notes: docs/data_notes.md.
 ## Stack
 Python 3.11 on Windows (PowerShell), anthropic, pydantic, pdfplumber, SQLite, Streamlit,
 pytest, ruff. Run scripts as modules from the repo root: `python -m scripts.run_agent`.
+requirements.txt holds what the app needs, requirements-dev.txt the development tools (pytest,
+ruff); CI installs both. The Dockerfile installs only requirements.txt, builds portfolio.db from
+data/interim with the API blocked, and keeps runs.db on a volume (RUNS_DB=/app/runs/runs.db).
 
 ## Architecture
 PDF -> extraction -> checks -> data/portfolio.db -> classification (+ corrections)
