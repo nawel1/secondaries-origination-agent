@@ -162,3 +162,9 @@ def test_a_negative_figure_is_rounded_as_its_value():
 def test_a_hyphen_between_two_figures_is_not_a_minus_sign():
     # 256.5 is read as positive: only 255, which is not in the data, is found.
     assert _found("Rhône Partners V: NAV $255-256.5M.") == [("figure not in the data", "255")]
+
+
+def test_report_states_what_the_check_cannot_prove():
+    md = render_markdown([], Path("data/runs.db"))
+    assert "within noise" in md
+    assert "even if it is quoted under the wrong label" in md

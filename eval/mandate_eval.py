@@ -13,13 +13,20 @@ from pathlib import Path
 
 from anthropic import Anthropic
 
-from src.agent import MANDATE_PROMPT_PATH, PRICES_PER_MTOK, cost_usd, parse_mandate
+from src.agent import (
+    COST_NOTE,
+    MANDATE_PROMPT_PATH,
+    PRICES_PER_MTOK,
+    cost_usd,
+    parse_mandate,
+)
 from src.extract import DEFAULT_MODEL, make_client
 from src.fund_filter import core_words
 from src.manager_filter import match_manager
 from src.schemas import Mandate
 
 INPUT_PATH = Path("data/eval/mandates.jsonl")
+NOISE_NOTE = "One run per case: a difference of one case between two reports is within noise."
 RESULTS_DIR = Path("eval/results")
 SET_FIELDS = {"strategies", "vehicle_types", "regions",
               "exclude_strategies", "exclude_vehicle_types", "exclude_regions"}
@@ -118,6 +125,7 @@ def _fmt(value: object) -> str:
 def render_markdown(results: list[dict], model: str, prompt_version: str) -> str:
     n = len(results)
     lines = [f"# Mandate parsing evaluation: {model}, prompt {prompt_version}", "",
+             NOISE_NOTE, COST_NOTE, "",
              "| # | Mandate | Result |", "|---|---|---|"]
     for r in results:
         if r["error"]:

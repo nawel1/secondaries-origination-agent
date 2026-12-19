@@ -32,11 +32,18 @@ AGENT_PROMPT_PATH = Path("prompts/agent_v7.md")
 MAX_TOKENS = 4096
 TOP_N = 10  # funds returned by the ranking
 
-# USD per million tokens: (input, output). Fill in from https://www.anthropic.com/pricing
+# USD per million tokens: (input, output), standard API list prices. Check them again before
+# quoting a cost.
+# Haiku 5.5 has a higher tier for requests above 100k input tokens; no call in this project
+# reaches it (current agent runs: at most about 25k input tokens over all their calls).
+PRICES_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
+PRICES_AS_OF = "2026-12-19"
 PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-haiku-5-5": (0.10, 0.50),
 }
+COST_NOTE = (f"Costs are indicative: token counts at the list prices in src/agent.py, as of "
+             f"{PRICES_AS_OF} ({PRICES_SOURCE}).")
 
 # Mandate fields that do not filter positions; every other field is a filter.
 NON_FILTER_FIELDS = frozenset({"unsupported_criteria"})

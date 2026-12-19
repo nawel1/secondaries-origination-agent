@@ -1,5 +1,8 @@
 # Mandate parsing evaluation: claude-haiku-5-5, prompt mandate_v7
 
+One run per case: a difference of one case between two reports is within noise.
+Costs are indicative: token counts at the list prices of the time of the run.
+
 | # | Mandate | Result |
 |---|---|---|
 | 1 | Who holds Cinven VI, and would they sell? | pass |

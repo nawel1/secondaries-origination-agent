@@ -11,6 +11,7 @@ from eval.mandate_eval import (
     render_markdown,
     report_path,
 )
+from src.agent import PRICES_AS_OF
 from src.schemas import Mandate
 
 EMPTY = {
@@ -150,3 +151,9 @@ def test_funds_are_compared_without_generic_words():
         include_funds=["Rhône Partners V", "KKR Asian funds"]))["diffs"] == {}
     for wrong in (["Rhone V"], ["KKR Asian", "Rhone IV"]):
         assert "include_funds" in compare(expected, [], Mandate(include_funds=wrong))["diffs"]
+
+
+def test_report_says_one_case_is_noise_and_costs_are_indicative():
+    md = render_markdown([], "test-model", "mandate_v7")
+    assert "a difference of one case between two reports is within noise" in md
+    assert "Costs are indicative" in md and f"as of {PRICES_AS_OF}" in md

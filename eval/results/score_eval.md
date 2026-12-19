@@ -57,3 +57,29 @@ Sold but not candidates at P (not counted):
 ## Summary
 
 5 decisions, 17 sold candidates (1 other sales excluded). Mean / median percentile: score 26% / 17%, oldest-first 38% / 37%, random 50% / 50%. Permutation p-value (score, 10000 shuffles within each date): 0.0002.
+
+Same test with one weight per manager (11 managers: a manager selling several funds counts once): p-value < 0.0001.
+
+## Signal ablation
+
+The same candidates ranked by each signal alone and by simpler rules. Percentile of the sold funds, lower is better.
+
+| Ranking | Mean | Median |
+|---|---|---|
+| Full score | 26% | 17% |
+| No successor only | 28% | 17% |
+| Age only | 35% | 37% |
+| NAV only | 36% | 31% |
+| Oldest first | 38% | 37% |
+
+## What this evaluation cannot show
+
+- Anything constant for one LP at one date, such as its private equity allocation: every ranking here is within one report date of one LP. This is why the allocation was removed from the score on 2026-12-16.
+- The order between two LPs (the merged "All" view): no sale is observed across LPs.
+- WSIB positions: WSIB reports do not mark sold funds.
+- The size of the score: only the order within a date is tested, not whether 0.7 means a likelier sale than 0.5 in another report.
+- Precision beyond the sample: 17 sold funds at 4 of the 5 sale dates, from 11 managers. The p-values say the score beats chance; they do not measure how much better it is.
+
+## Score constants
+
+The score constants (weights 0.5 and 0.5, age signal from 5 to 12 years, NAV of at least $1M) were fixed in commit cc2d0de on 2026-12-04, a week before this evaluation existed (commit aec5e7b, 2026-12-11), and were not changed after it. One rule was refined the same day, 45 minutes before the evaluation was committed: a successor must have the same vehicle type (commit 8a4e94f). Git cannot show whether that rule was written with the evaluation in view.

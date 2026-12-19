@@ -4,6 +4,8 @@ from datetime import date
 import pytest
 
 from eval.score_eval import (
+    VARIANTS,
+    _p,
     evaluate,
     percentile,
     permutation_p_value,
@@ -98,3 +100,34 @@ def test_permutation_p_value_is_reproducible_with_seed():
 
 def test_permutation_p_value_without_positives_is_none():
     assert permutation_p_value([{"n_candidates": 5, "positives": []}]) is None
+
+
+def test_ablation_ranks_each_sold_fund_by_every_variant(conn):
+    [d] = evaluate(conn)
+    [p] = d["positives"]
+    assert set(p["pct"]) == set(VARIANTS)
+    assert p["pct"]["Full score"] == p["score_pct"]
+    assert p["pct"]["Oldest first"] == p["oldest_pct"]
+    assert p["pct"]["NAV only"] == 0.5  # NAV 100 between 200 and 50
+    assert p["manager"] == "Old Fund"
+    md = render_markdown([d], 0.5, 100, permutation_p_value([d], n_shuffles=100, by_manager=True))
+    for heading in ("## Signal ablation", "## What this evaluation cannot show",
+                    "## Score constants"):
+        assert heading in md
+    assert "| NAV only | 50% | 50% |" in md
+    assert "commit cc2d0de on 2026-12-04" in md
+    assert "1 sold funds at 1 of the 1 sale dates, from 1 managers" in md
+
+
+def test_one_weight_per_manager_counts_a_manager_once():
+    # One manager sold three funds at the top; another sold one fund at the bottom.
+    many = [{"score_pct": 0.0, "manager": "A"} for _ in range(3)]
+    decisions = [{"n_candidates": 100, "positives": [*many, {"score_pct": 1.0, "manager": "B"}]}]
+    pooled = permutation_p_value(decisions, n_shuffles=2000)  # mean 25%
+    by_manager = permutation_p_value(decisions, n_shuffles=2000, by_manager=True)  # mean 50%
+    assert pooled < 0.05 < by_manager
+
+
+def test_a_p_value_of_zero_is_shown_as_a_bound():
+    assert _p(0.0, 10_000) == "< 0.0001"
+    assert _p(0.0002, 10_000) == "0.0002"

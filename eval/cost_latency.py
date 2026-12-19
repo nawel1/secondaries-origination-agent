@@ -13,7 +13,7 @@ from pathlib import Path
 from statistics import mean
 
 from eval.mandate_eval import nearest_rank
-from src.agent import PRICES_PER_MTOK, cost_usd
+from src.agent import COST_NOTE, PRICES_PER_MTOK, cost_usd
 from src.db import connect_readonly
 from src.runs import STATUSES
 
@@ -110,7 +110,7 @@ def _secs(value: float | None) -> str:
 
 def render_markdown(stats: dict[str, dict], extraction: dict,
                     since: datetime | None = None, runs_db: Path = RUNS_DB_PATH) -> str:
-    lines = ["# Cost and latency", "",
+    lines = ["# Cost and latency", "", COST_NOTE, "",
              f"## Agent runs ({runs_db.as_posix()})", "",
              *([f"Runs started at or after {since.isoformat()}."] if since else []),
              ("Latency and cost per run are over all runs, failed ones included. "

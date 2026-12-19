@@ -22,6 +22,10 @@ from src.runs import load_run
 
 RUNS_DB_PATH = Path("data/runs.db")
 OUT_PATH = Path("eval/results/answer_check.md")
+NOISE_NOTE = ("One run per mandate: a difference of one answer or one finding between two reports "
+              "is within noise.")
+PRESENCE_NOTE = ("A figure passes when it is in the data given to the model, even if it is "
+                 "quoted under the wrong label: a NAV quoted as distributions would pass.")
 
 ERRORS = {
     "figure not in the data": "No fund, allocation or criterion given to the model has it.",
@@ -214,7 +218,7 @@ def render_markdown(checked: list[dict], runs_db: Path) -> str:
     """checked: {"group", "mandate", "findings", "counts"} of each run."""
     lines = ["# Check of the analyst notes", "",
              (f"Runs of {runs_db.as_posix()} with a ranking. Errors are certain. The rest is to "
-              "be read: it can be right."), "",
+              "be read: it can be right."), "", NOISE_NOTE, PRESENCE_NOTE, "",
              "| Runs | Answers | Figures | Citations | Errors | Answers with an error | To read |",
              "|---|---|---|---|---|---|---|"]
     groups = sorted({c["group"] for c in checked})

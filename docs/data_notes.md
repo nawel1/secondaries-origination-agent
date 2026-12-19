@@ -250,6 +250,18 @@ Same investment date and commitment before and after:
   included.
 - Full extraction takes a while (one API call per page, pages in sequence); results are cached
   in data/interim/ so the database can be rebuilt without new API calls.
+
+### Why Claude extracts OPERF while code parses WSIB
+- The Claude extraction of OPERF was chosen first (November 2026), before 22 quarters had shown
+  that the OPERF table format is stable. The WSIB parser came later (2026-12-13), for a table
+  that was regular from the start and prints subtotals that prove no row is lost.
+- The checks make the Claude extraction safe: every row is validated, then checked against the
+  printed TVPI, the row count of the page text and the report totals. 0 rows rejected and 0 row
+  count mismatches in the 22 reports.
+- Code could parse OPERF too: in the audit of 2026-12-15, a regular expression reproduced 7,878
+  of 7,880 parsed rows exactly (the 2 misses were errors of the expression).
+- In production: one parser per stable format, with the model as a fallback for a new or changed
+  layout, and the same checks on both.
  
 ## Quality checks (src/checks.py)
 - 0 rejected rows in the 22 reports.
@@ -462,9 +474,11 @@ computed by the code and are not concerned. Checks: eval/results/answer_check_*.
 - Haiku still cites the fund reports for the private equity allocation, which they do not give
   (5 times in 16 answers), and can make wrong statements about ranks or other funds (3 of 16
   answers). None of these errors was found in the 31 Sonnet answers. Sonnet is the default.
-- answer_check proves that a figure, date or cited page is in the data given to the model. It
-  cannot judge a comparison or a statement about several funds: it only lists them. The hand
-  check searched for such statements by keyword; not every sentence was read.
+- answer_check proves that a figure, date or cited page is in the data given to the model, not
+  that it is quoted under the right label: a NAV quoted as distributions would pass. "0 errors"
+  below means every figure exists in the data, not that every figure is right. It cannot judge
+  a comparison or a statement about several funds either: it only lists them. The hand check
+  searched for such statements by keyword; not every sentence was read.
 - agent_v6 was written from the errors of agent_v5 on the same 18 mandates, with one run per
   batch: the results on new mandates can be worse.
 - Batch after the allocation was removed from the score (2026-12-16; the 18 mandates of
@@ -483,6 +497,9 @@ computed by the code and are not concerned. Checks: eval/results/answer_check_*.
   signal) and 3 rank numbers. No answer mentions the allocation or the target. One loose heading:
   "5. KSL Capital Partners V" numbers the paragraph, not the rank (6 and 7). $1.08, $0.060 per run.
   One run per batch: the changes from the 2026-12-16 batch are within run-to-run variation.
+- Since agent_v7 the notes rarely mention the allocation: no answer of the 2026-12-19 batch does,
+  against 4 sentences (all as context) with agent_v6 on 2026-12-16. Each LP's allocation stays on
+  its line in the app and the export.
 - Held-out test (5 new mandates, Sonnet, both LPs; data/eval/README.md): only 2 of the 5 reached the
   ranking, so it says little about the notes. In those 2 answers, no certain error in 91 figures
   and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the

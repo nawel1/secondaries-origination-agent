@@ -2,6 +2,9 @@
 
 Runs of data/runs_heldout_agent_v6.db with a ranking. Errors are certain. The rest is to be read: it can be right.
 
+One run per mandate: a difference of one answer or one finding between two reports is within noise.
+A figure passes when it is in the data given to the model, even if it is quoted under the wrong label: a NAV quoted as distributions would pass.
+
 | Runs | Answers | Figures | Citations | Errors | Answers with an error | To read |
 |---|---|---|---|---|---|---|
 | claude-sonnet-5-5, agent_v6 (OPERF + WSIB) | 2 | 91 | 18 | 0 | 0 | 3 |

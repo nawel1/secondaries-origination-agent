@@ -2,6 +2,8 @@
 
 Restored from git history (commit 59a49d9). It covers the three agent_v6 batches of 2026-12-14 in data/runs_batch_agent_v6.db: the 18 mandates of data/eval/mandates.jsonl with Haiku on both LPs, Sonnet on both LPs and Sonnet on OPERF only. It predates the score change of 2026-12-16 (allocation pressure removed from the score); cost_latency.md covers the runs after it.
 
+Costs are indicative: token counts at the list prices of the time of the run.
+
 ## Agent runs (data/runs_batch_agent_v6.db)
 
 Latency and cost per run are over all runs, failed ones included. Cost per successful run = total cost of all runs / number of ok runs. n/a: no price for the model.

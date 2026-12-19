@@ -16,7 +16,7 @@ from eval.cost_latency import (
     render_markdown,
 )
 from eval.run_mandate_batch import run_batch
-from src.agent import AgentRun, AgentStep
+from src.agent import PRICES_SOURCE, AgentRun, AgentStep
 from src.db import connect_readonly, create_schema, insert_allocation
 from src.runs import init_runs_db, save_run
 from src.schemas import Mandate
@@ -248,3 +248,8 @@ def test_batch_options_reach_the_agent_and_the_chosen_database(tmp_path, monkeyp
                                          "--runs-db", str(chosen), *args])
         run_mandate_batch.main()
         assert seen[-1] == ("first", PRICED, lps)
+
+
+def test_cost_report_says_costs_are_indicative():
+    report = render_markdown({}, {"rows": [], "missing": []})
+    assert "Costs are indicative" in report and PRICES_SOURCE in report

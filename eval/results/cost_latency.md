@@ -1,5 +1,7 @@
 # Cost and latency
 
+Costs are indicative: token counts at the list prices in src/agent.py, as of 2026-12-19 (https://platform.claude.com/docs/en/about-claude/pricing).
+
 ## Agent runs (data/runs_batch_agent_v7.db)
 
 Latency and cost per run are over all runs, failed ones included. Cost per successful run = total cost of all runs / number of ok runs. n/a: no price for the model.

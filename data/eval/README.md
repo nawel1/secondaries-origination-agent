@@ -125,6 +125,8 @@ written from their results: a new held-out set is needed to test it. One JSON ob
   --out eval/results/answer_check_heldout.md`
 - The user reads the 5 answers in full. The prompt is not changed after this test: errors go to
   Known limitations in docs/data_notes.md.
+- The figure check proves that each figure is in the data given to the model, not that it is
+  quoted under the right label.
 
 ## agent_v7
 
@@ -141,6 +143,9 @@ a rank. It was not written from the answers of any batch.
   `python -m eval.answer_check --runs-db data/runs_batch_agent_v7.db
   --out eval/results/answer_check_batch_2026-12-19.md`
   `python -m eval.cost_latency --runs-db data/runs_batch_agent_v7.db`
+- The answer check proves that each figure is in the data given to the model, not that it is
+  quoted under the right label; with one run per mandate, a difference of one answer or one
+  finding between two batches is within noise.
 
 ## mandates.jsonl, mandates_exclusions.jsonl, mandates_v5.jsonl
 
