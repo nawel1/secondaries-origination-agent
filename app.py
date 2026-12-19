@@ -7,7 +7,7 @@ import streamlit as st
 
 from src.agent import run_agent
 from src.db import connect_readonly, latest_lp_reports, read_holdings, report_dates
-from src.extract import make_client
+from src.extract import has_api_key, make_client
 from src.ingest import publish_reports
 from src.report import (
     APP_LP_DEFAULT,
@@ -34,14 +34,15 @@ from src.report import (
 from src.runs import (
     get_validations,
     init_runs_db,
-    list_runs,
     load_run,
+    past_runs,
     save_run,
     save_validation,
 )
 
 DB_PATH = Path("data/portfolio.db")
 RUNS_DB_PATH = Path("data/runs.db")
+EXAMPLE_RUNS_PATH = Path("data/example_runs.db")  # read only, listed after the saved runs
 
 st.set_page_config(page_title="Secondaries origination agent", layout="wide")
 # Narrower side margins, to leave more room for the shortlist table.
@@ -89,23 +90,33 @@ lps = LP_CHOICES[st.sidebar.radio(
 for lp in lps:
     if lp_reports[lp] is None:
         st.sidebar.warning(f"No {lp} report on or before {as_of}.")
-runs = {r["run_id"]: r for r in list_runs(runs_conn)}
+listed, examples_conn = past_runs(runs_conn, EXAMPLE_RUNS_PATH)
+runs = {r["run_id"]: r for r in listed}
 st.sidebar.selectbox(
     "Past runs",
     [None, *runs],
     format_func=lambda rid: "-" if rid is None else
+    ("Example | " if runs[rid].get("example") else "")
     # To the second: Streamlit confuses two options with the same label.
-    f"{runs[rid]['started_at'][:19]} | {runs[rid]['status']} | {runs[rid]['mandate_text'][:40]}",
+    + f"{runs[rid]['started_at'][:19]} | {runs[rid]['status']} | "
+    f"{runs[rid]['mandate_text'][:40]}",
     key="past_run",
     on_change=_select_past_run,
 )
+if examples_conn:
+    st.sidebar.caption("Runs marked Example ship with the code; they open read-only.")
 
 # Main: new run
 st.title("Secondaries origination agent")
 mandate_text = st.text_area("Buyer mandate", height=120)
 st.caption(SUPPORTED)
-run_clicked = st.button("Run", type="primary")
-st.caption(plain("About $0.04 to $0.08 per run"))
+key_set = has_api_key()
+run_clicked = st.button("Run", type="primary", disabled=not key_set)
+if key_set:
+    st.caption(plain("About $0.04 to $0.08 per run"))
+else:
+    st.info("A new mandate needs ANTHROPIC_API_KEY, in the environment or in a .env file. "
+            "The example runs under Past runs need no key.")
 if run_clicked:
     if not mandate_text.strip():
         st.warning("Enter a mandate first.")
@@ -117,9 +128,11 @@ if run_clicked:
 
 # Current run
 run_id = st.session_state.get("run_id")
+is_example = bool(run_id and runs.get(run_id, {}).get("example"))
 if run_id:
-    run = load_run(runs_conn, run_id)
-    validations = get_validations(runs_conn, run_id)
+    source_conn = examples_conn if is_example else runs_conn
+    run = load_run(source_conn, run_id)
+    validations = get_validations(source_conn, run_id)
 
     # No search ran for no_criteria: no ranked table and no analyst notes.
     no_criteria = run.status == "no_criteria"
@@ -157,7 +170,8 @@ if run_id:
             st.caption(line)
         if line := tie_note(rows):
             st.caption(line)
-        st.caption("Double-click a Decision or Note cell to edit. Changes are saved automatically.")
+        st.caption("Example run: decisions and notes are not saved." if is_example else
+                   "Double-click a Decision or Note cell to edit. Changes are saved automatically.")
         st.data_editor(
             table,
             key=f"shortlist_{run_id}",
@@ -165,7 +179,7 @@ if run_id:
             args=(run_id, [position_key(r) for r in rows]),
             hide_index=True,
             width="stretch",
-            disabled=[c for c in table[0] if c not in ("Decision", "Note")],
+            disabled=True if is_example else [c for c in table[0] if c not in ("Decision", "Note")],
             # Widths keep Decision and Note on screen on a laptop.
             column_config={
                 "#": st.column_config.NumberColumn(width=30),
@@ -227,10 +241,12 @@ if run_id:
 
     st.download_button(
         "Download shortlist (Markdown)",
-        export_markdown(run, get_validations(runs_conn, run_id), holdings),
+        export_markdown(run, get_validations(source_conn, run_id), holdings),
         file_name=f"shortlist_{run_id[:8]}.md",
         mime="text/markdown",
     )
 
 conn.close()
 runs_conn.close()
+if examples_conn:
+    examples_conn.close()

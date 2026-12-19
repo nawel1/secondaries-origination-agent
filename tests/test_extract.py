@@ -3,7 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.extract import MAX_TOKENS, extract_page_with_usage, make_client, operf_totals
+from src.extract import (
+    MAX_TOKENS,
+    extract_page_with_usage,
+    has_api_key,
+    make_client,
+    operf_totals,
+)
 from src.schemas import ExtractedPage, PositionRow, ReportPage
 
 PROMPT = "Extract fund rows."
@@ -127,3 +133,12 @@ def test_operf_portfolio_total(line):
     page = _page().model_copy(update={"text": f"2020 Fund A $1.0\n{line}\n* Fund sold"})
     [total] = operf_totals([_page(), page])
     assert (total.section, total.commitment_musd, total.nav_musd) == (None, 65787.1, 24732.4)
+
+
+def test_has_api_key_reads_the_environment_and_a_dotenv_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert not has_api_key(tmp_path / "missing.env")
+    env = tmp_path / ".env"
+    env.write_text("ANTHROPIC_API_KEY=test-key\n", encoding="utf-8")
+    assert has_api_key(env)
+    monkeypatch.delenv("ANTHROPIC_API_KEY")  # load_dotenv set it: undo

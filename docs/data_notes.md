@@ -205,6 +205,12 @@ Same investment date and commitment before and after:
 - A run uses the latest WSIB report dated on or before it.
 
 ### LPs in the app and the export
+- Example runs: data/example_runs.db (5 runs of data/example_mandates.jsonl, Sonnet, both LPs,
+  2026-06-30, mandate_v7 and agent_v7; $0.25, 112 KB) is committed, so that a clone without an
+  API key can open runs once build_db has built portfolio.db. They are listed after the saved runs
+  as "Example" and open read-only. A new mandate needs ANTHROPIC_API_KEY: without it the Run
+  button is disabled and the app says so. tests/test_example_runs.py opens each one with the
+  current code and expects the prompts in use: a new prompt version means new example runs.
 - The sidebar chooses the LPs to rank in a new run: OPERF, WSIB or all (default, as for the command
   line and the batch; `--lp OPERF` there for OPERF only). A broad mandate can fill the merged top
   10 with one LP: in Q2 2026, with no criterion, 7 of the top 10 are WSIB positions (all 10 were

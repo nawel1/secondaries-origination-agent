@@ -4,6 +4,8 @@ __pycache__/
 .ruff_cache/
 .env
 *.db
+# Example runs for a clone without an API key
+!data/example_runs.db
 data/reference/
 data/portfolio.db
 .vscode/

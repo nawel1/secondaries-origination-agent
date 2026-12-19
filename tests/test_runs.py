@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import UTC, date, datetime
 
 import pytest
@@ -8,6 +9,7 @@ from src.runs import (
     init_runs_db,
     list_runs,
     load_run,
+    past_runs,
     save_run,
     save_validation,
 )
@@ -105,3 +107,27 @@ def test_no_criteria_status_round_trip(conn):
                n_model_calls=0, as_of=None, answer="No criterion of this mandate can be applied.")
     save_run(conn, run)
     assert load_run(conn, "nc") == run
+
+
+def test_examples_are_listed_after_the_saved_runs(tmp_path):
+    examples = init_runs_db(tmp_path / "examples.db")
+    save_run(examples, _run("ex", datetime(2026, 12, 19, tzinfo=UTC)))
+    examples.close()
+    own = init_runs_db(tmp_path / "runs.db")
+
+    listed, examples_conn = past_runs(own, tmp_path / "examples.db")
+    assert [(r["run_id"], r["example"]) for r in listed] == [("ex", True)]
+    assert load_run(examples_conn, "ex").mandate_text == "Buyout funds older than 10 years"
+    with pytest.raises(sqlite3.OperationalError):  # read only
+        examples_conn.execute("DELETE FROM runs")
+    examples_conn.close()
+
+    save_run(own, _run("mine", datetime(2026, 12, 20, tzinfo=UTC)))
+    listed, examples_conn = past_runs(own, tmp_path / "examples.db")
+    assert [(r["run_id"], r.get("example", False)) for r in listed] == [
+        ("mine", False), ("ex", True)]
+    examples_conn.close()
+
+
+def test_no_examples_file_lists_nothing(tmp_path):
+    assert past_runs(init_runs_db(tmp_path / "runs.db"), tmp_path / "missing.db") == ([], None)

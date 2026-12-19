@@ -118,6 +118,21 @@ def list_runs(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def past_runs(conn: sqlite3.Connection, examples_path: str | Path
+              ) -> tuple[list[dict], sqlite3.Connection | None]:
+    """(runs to list, read-only connection to the example runs, None without them).
+
+    The saved runs, newest first, then the example runs shipped with the repository, each
+    marked "example": True, so that a clone without an API key has runs to open.
+    """
+    runs = list_runs(conn)
+    if not Path(examples_path).exists():
+        return runs, None
+    examples = sqlite3.connect(Path(examples_path).resolve().as_uri() + "?mode=ro", uri=True)
+    examples.row_factory = sqlite3.Row
+    return runs + [{**r, "example": True} for r in list_runs(examples)], examples
+
+
 def save_validation(
     conn: sqlite3.Connection, run_id: str, lp: str, fund_key: str, decision: str, note: str = ""
 ) -> None:

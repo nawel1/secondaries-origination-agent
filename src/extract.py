@@ -1,5 +1,6 @@
 """Extract OPERF fund rows from report pages with Claude structured outputs."""
 
+import os
 import re
 from pathlib import Path
 
@@ -15,6 +16,13 @@ MAX_TOKENS = 16000
 # "Total $65,787.1 $66,293.2 $82,791.3 $24,732.4 1.62x 15.1%"; "Totals: Total ..." in old reports.
 TOTAL_RE = re.compile(r"^(?:Totals: )?Total \$([\d,.]+) \$([\d,.]+) \$([\d,.]+) \$([\d,.]+) ",
                       re.MULTILINE)
+
+
+def has_api_key(dotenv_path: Path | None = None) -> bool:
+    """True if ANTHROPIC_API_KEY is set, in the environment or in .env. Its value is never read
+    here beyond that."""
+    load_dotenv(dotenv_path)
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
 def make_client() -> Anthropic:
