@@ -28,7 +28,7 @@ from src.tools import (
 )
 
 MANDATE_PROMPT_PATH = Path("prompts/mandate_v7.md")
-AGENT_PROMPT_PATH = Path("prompts/agent_v6.md")
+AGENT_PROMPT_PATH = Path("prompts/agent_v7.md")
 MAX_TOKENS = 4096
 TOP_N = 10  # funds returned by the ranking
 

@@ -141,8 +141,9 @@ def test_main_reads_the_chosen_database_and_skips_runs_without_notes(tmp_path, m
             in out.read_text(encoding="utf-8"))
 
 
-def test_agent_v6_gives_no_example_year_and_forbids_calculations():
-    prompt = load_prompt(Path("prompts/agent_v6.md"))
+@pytest.mark.parametrize("name", ["agent_v6", "agent_v7"])
+def test_agent_prompt_gives_no_example_year_and_forbids_calculations(name):
+    prompt = load_prompt(Path(f"prompts/{name}.md"))
     assert "2014" not in prompt
     assert "Never calculate" in prompt
 

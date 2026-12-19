@@ -126,6 +126,22 @@ written from their results: a new held-out set is needed to test it. One JSON ob
 - The user reads the 5 answers in full. The prompt is not changed after this test: errors go to
   Known limitations in docs/data_notes.md.
 
+## agent_v7
+
+agent_v7 follows a change of the system, not an adjustment to test cases: since 2026-12-16 the
+score no longer uses the LP's allocation (see docs/data_notes.md, Scoring several LPs), and
+agent_v6 still told the model that it did. agent_v7 is agent_v6 with only that wording changed:
+the allocation, the target and its note are context about the LP, never a reason for a score or
+a rank. It was not written from the answers of any batch.
+
+- One Sonnet batch on both LPs, on the 18 mandates of mandates.jsonl, into its own database, then
+  the answer check and the cost report:
+  `python -m eval.run_mandate_batch --model claude-sonnet-5-5 --input data/eval/mandates.jsonl
+  --runs-db data/runs_batch_agent_v7.db`
+  `python -m eval.answer_check --runs-db data/runs_batch_agent_v7.db
+  --out eval/results/answer_check_batch_2026-12-19.md`
+  `python -m eval.cost_latency --runs-db data/runs_batch_agent_v7.db`
+
 ## mandates.jsonl, mandates_exclusions.jsonl, mandates_v5.jsonl
 
 Mandates with the expected output of the parser, for `python -m eval.mandate_eval`. A field that

@@ -456,8 +456,9 @@ Same investment date and commitment before and after:
   the region label global.
  
 ## Known limitations
-Analyst notes (agent_v6). The ranking, the table and the export are computed by the code and are
-not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.answer_check).
+Analyst notes (agent_v6, then agent_v7 from 2026-12-19). The ranking, the table and the export are
+computed by the code and are not concerned. Checks: eval/results/answer_check_*.md
+(python -m eval.answer_check).
 - Haiku still cites the fund reports for the private equity allocation, which they do not give
   (5 times in 16 answers), and can make wrong statements about ranks or other funds (3 of 16
   answers). None of these errors was found in the 31 Sonnet answers. Sonnet is the default.
@@ -475,6 +476,13 @@ not concerned. Checks: eval/results/answer_check_agent_v6.md (python -m eval.ans
   reason for a score, although agent_v6 still says the score uses it; one calls it context. WSIB
   holds 18 of the 49 top-3 positions. $1.08, $0.060 per run. Compared with the batch of
   answer_check_agent_v6.md, the mandate prompt also changed (mandate_v7).
+- agent_v7 batch (2026-12-19; same 18 mandates, Sonnet, both LPs, mandate_v7;
+  data/runs_batch_agent_v7.db; eval/results/answer_check_batch_2026-12-19.md and
+  cost_latency.md): 17 answers, 685 figures, 122 citations, 0 errors. 11 to read: 8 sentences on
+  an LP decision (7 deny one; one explains a score of 0.0 by "the signal for no re-up", naming the
+  signal) and 3 rank numbers. No answer mentions the allocation or the target. One loose heading:
+  "5. KSL Capital Partners V" numbers the paragraph, not the rank (6 and 7). $1.08, $0.060 per run.
+  One run per batch: the changes from the 2026-12-16 batch are within run-to-run variation.
 - Held-out test (5 new mandates, Sonnet, both LPs; data/eval/README.md): only 2 of the 5 reached the
   ranking, so it says little about the notes. In those 2 answers, no certain error in 91 figures
   and 18 citations; one loose sentence ("WSIB's 2026 target is expected to fall by 2029": the

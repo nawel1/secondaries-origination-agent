@@ -27,12 +27,12 @@ The model parses the mandate (mandate_v7). Code then matches the names it copied
 names (src/fund_filter.py); an unknown or ambiguous name is reported, never guessed, and a
 mandate whose names all fail stops instead of searching everything. Managers and funds add up;
 the other criteria then apply. Code ranks every candidate (score_positions) and passes the
-ranking to the model (agent_v6), whose only tool is get_manager_history. Runs, decisions and the
+ranking to the model (agent_v7), whose only tool is get_manager_history. Runs, decisions and the
 two prompt versions of each run are stored in data/runs.db.
 eval/answer_check.py checks the analyst notes of saved runs: every figure, date and cited page
 must be in the data given to the model; comparisons and group statements are listed to read.
 Prompts in use: extract_v1, classify_v3 (new funds only; current profiles come from
-classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v7, agent_v6.
+classify_v2), classify_v4 (funds only WSIB holds), match_v1, mandate_v7, agent_v7.
 
 ## Rules
 - The LLM extracts, classifies and explains. Code computes and ranks. The model may

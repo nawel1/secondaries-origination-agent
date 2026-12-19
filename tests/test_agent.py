@@ -129,7 +129,7 @@ def test_code_ranks_then_the_model_comments(conn):
     call = client.create_calls[0]
     assert json.dumps(ranking.output) in call["messages"][0]["content"]
     assert [t["name"] for t in call["tools"]] == ["get_manager_history"]
-    assert call["system"] == load_prompt(Path("prompts/agent_v6.md"))
+    assert call["system"] == load_prompt(Path("prompts/agent_v7.md"))
     [result] = _tool_results(client.create_calls[1])
     assert result["tool_use_id"] == "t1"
     assert "is_error" not in result
@@ -448,6 +448,8 @@ def test_each_run_records_both_prompts(conn, tmp_path, mandate):
     ("mandate_v5", "9d6f53c216f7696334cfb0104009cb0335a898dc34023f81d6acfd453290f2ad"),
     ("mandate_v6", "281c2627415177d834ab987002e0ad18f795693f128d6c25f07aa32e03615f7b"),
     ("mandate_v7", "54ab1412f5337079e9e419e1eb73b99481f3e72246931967ba13f3da12e7bee2"),
+    ("agent_v6", "12fda6cdbc6dafd02840dab9163aaebeec740c1b63af17ac3be8617db059292f"),
+    ("agent_v7", "056ab0b4bc5d40d7f408de7441a41cef4f0f0e2227eaf2ec0d6f3d771b08685e"),
 ])
 def test_used_prompt_is_unchanged(name, digest):
     text = load_prompt(Path(f"prompts/{name}.md")).replace("\r\n", "\n")
@@ -470,3 +472,11 @@ def test_mandate_v4_is_unchanged_and_v5_keeps_its_examples_apart_from_the_test_m
     assert "exclude_managers" in v5
     assert '"nothing from TPG" -> exclude_managers: TPG' in v5  # asked for, close to case 9
     assert not re.search(r"KKR|Apollo|Warburg|Rh[oô]ne|Affinity|Carlyle|\bOak\b", v5)
+
+
+def test_agent_v7_keeps_the_allocation_out_of_the_score():
+    """Since 2026-12-16 the score has no allocation term: agent_v6 still said it had one."""
+    v6, v7 = (load_prompt(Path(f"prompts/{n}.md")) for n in ("agent_v6", "agent_v7"))
+    assert "uses only that LP's\n  allocation and portfolio" in v6.replace("\r\n", "\n")
+    assert "allocation and portfolio" not in v7
+    assert "never present them as a\n  reason for a score or a rank" in v7.replace("\r\n", "\n")
